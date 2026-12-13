@@ -11,6 +11,9 @@ var mission_progress: int = 0  # 0-100
 func _ready() -> void:
     # Initialization can be done here if needed
     pass
+    var cutscene = get_node("/root/IntroCutsceneManager")
+    if cutscene:
+        cutscene.start_cutscene()
 
 # Cash management
 func set_cash(amount: int) -> void:
