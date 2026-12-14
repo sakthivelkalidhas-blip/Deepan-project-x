@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3 uid="UID_1234567890"]
+
+[ext_resource type="CanvasLayer" path="res://ui/JobBoard.tscn"] # placeholder, will be actual node
+
+[node name="JobBoard" type="CanvasLayer"]
+script = ExtResource("res://ui/JobBoard.gd")
+class_name JobBoard
+
+[node name="PanelRoot" type="Panel" parent="."]
+anchor_right = 0.0
+anchor_bottom = 0.0
+margin_left = 10.0
+margin_top = 10.0
+margin_right = 10.0
+margin_bottom = 10.0
+
+[node name="VBoxJobs" type="VBoxContainer" parent="."]
+anchor_right = 0.0
+anchor_bottom = 0.0
+margin_left = 10.0
+margin_top = 10.0
+margin_right = 0.0
+margin_bottom = 0.0
+vertical_separation = 5.0
+horizontal_separation = 5.0
+
+[node name="ButtonTemplate" type="Button" parent="VBoxJobs"]
+size_flags_stretch = 2
+size_flags_fill = 1
+text = "Job"

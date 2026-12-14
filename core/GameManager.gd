@@ -37,6 +37,21 @@ func get_active_job() -> String:
 # Mission progression
 func set_mission_progress(progress: int) -> void:
     mission_progress = clamp(progress, 0, 100)
+# Job Board integration
+func open_job_board() -> void:
+    # Notify JobBoard to open with current available jobs
+    # This assumes JobBoard has a method to populate with available jobs
+    if is_instance_valid(job_board):
+        job_board.call("open_job_board")
+
+func select_job_from_board(job_name: String) -> void:
+    # Set active job and start mission
+    set_active_job(job_name)
+    var job = load("/workspaces/Deepan-project-x/jobs_and_missions/JobDatabase.gd").get_job(job_name)
+    if job:
+        mission_manager.start_mission(job)
+    else:
+        print("Job not found: %s" % job_name)
     emit_signal("mission_progress_changed", mission_progress)
 
 func get_mission_progress() -> int:

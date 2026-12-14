@@ -1,0 +1,22 @@
+[gd_scene load_steps=5 format=3 uid="UID_1234567890"]
+
+[ext_resource type="Node" path="res://core/GameManager.tscn"] # placeholder
+
+[node name="Main" type="Node"]
+script = ExtResource("res://main/Main.gd")
+
+[node name="GameManager" type="Node" parent="."]
+script = ExtResource("res://core/GameManager.gd")
+class_name GameManager
+
+[node name="UI" type="CanvasLayer" parent="GameManager"]
+anchor_right = 0.0
+anchor_bottom = 0.0
+margin_left = 10.0
+margin_top = 10.0
+margin_right = 0.0
+margin_bottom = 0.0
+
+[node name="JobBoard" type="Node" parent="UI" visible="false"]
+script = ExtResource("res://ui/JobBoard.gd")
+class_name JobBoard
