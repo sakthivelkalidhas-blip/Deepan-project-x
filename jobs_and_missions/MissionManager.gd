@@ -1,94 +1,115 @@
-extends Reference
-
+extends Node
 class_name MissionManager
 
-# Mission state
+signal mission_started(mission: Job)
+signal mission_progress_updated(progress: int)
+signal mission_completed
+signal mission_failed
+
 var current_mission: Job = null
 var stage_index: int = 0
 var time_remaining: int = 0
-var progress: int = 0  # 0-100%
+var progress: int = 0
+var timer: Timer
 
-# Signals
-signal mission_started(mission: Job)
-signal mission_progress_updated(progress: int)
-signal mission_completed()
-signal mission_failed()
 
-# Initialize with no mission
-func _init() -> void:
-    pass
+func _ready() -> void:
+	timer = Timer.new()
+	timer.one_shot = false
+	timer.wait_time = 1.0
+	timer.timeout.connect(check_time_expired)
+	add_child(timer)
 
-# Start a new mission
+
 func start_mission(job: Job) -> void:
-    if job == null:
-        return
-    
-    current_mission = job
-    stage_index = 0
-    time_remaining = job.time_limit_seconds
-    progress = 0
-    
-    emit_signal("mission_started", job)
-    print("Mission started: %s" % job.job_name)
-    
-    # TODO: Notify UI to show mission start screen
-    # TODO: Set up mission timers and obstacles
+	if job == null:
+		push_warning("Cannot start a null mission")
+		return
+	if current_mission != null:
+		push_warning("A mission is already active")
+		return
+	current_mission = job
+	stage_index = 0
+	progress = 0
+	time_remaining = get_stage_time_limit()
+	GameManager.set_mission_progress(0)
+	mission_started.emit(job)
+	timer.start()
 
-# Advance to next stage
+
 func advance_stage() -> void:
-    if current_mission == null:
-        return
-    
-    stage_index += 1
-    if stage_index >= current_mission.stage_count:
-        # Mission completed
-        emit_signal("mission_completed")
-        # Reward player
-        var cash_manager = get_node("/root/core/GameManager")
-        cash_manager.add_cash(current_mission.reward_cash)
-        print("Mission completed! Earned $%d" % current_mission.reward_cash)
-        current_mission = null
-        stage_index = 0
-        return
-    
-    # Reset time for next stage
-    time_remaining = current_mission.stages["stage_%d" % stage_index].time_limit
-    progress = 0
-    print("Advanced to stage %d" % stage_index)
+	if current_mission == null:
+		return
+	stage_index += 1
+	if stage_index >= current_mission.stage_count:
+		complete_mission()
+		return
+	progress = 0
+	time_remaining = get_stage_time_limit()
+	GameManager.set_mission_progress(0)
+	mission_progress_updated.emit(0)
 
-# Update mission progress (called from gameplay)
+
 func update_progress(amount: int) -> void:
-    if current_mission == null:
-        return
-    
-    progress = clamp(progress + amount, 0, 100)
-    emit_signal("mission_progress_updated", progress)
-    
-    # Check for failure conditions
-    if progress <= 0:
-        emit_signal("mission_failed")
-        current_mission = null
+	if current_mission == null:
+		return
+	progress = clampi(progress + amount, 0, 100)
+	GameManager.set_mission_progress(progress)
+	mission_progress_updated.emit(progress)
+	if progress >= 100:
+		advance_stage()
 
-# Handle time expiration
+
 func check_time_expired() -> void:
-    if current_mission == null:
-        return
-    
-    time_remaining -= 1
-    if time_remaining <= 0:
-        emit_signal("mission_failed")
-        current_mission = null
+	if current_mission == null:
+		timer.stop()
+		return
+	time_remaining -= 1
+	if time_remaining <= 0:
+		fail_mission()
 
-# Get current stage info
+
+func complete_mission() -> void:
+	if current_mission == null:
+		return
+	var completed_job := current_mission
+	timer.stop()
+	GameManager.add_cash(completed_job.reward_cash)
+	GameManager.add_reputation(completed_job.difficulty * 5)
+	GameManager.set_active_job(completed_job.job_name)
+	current_mission = null
+	stage_index = 0
+	progress = 0
+	mission_completed.emit()
+	GameManager.set_active_job("")
+
+
+func fail_mission() -> void:
+	timer.stop()
+	current_mission = null
+	stage_index = 0
+	progress = 0
+	GameManager.set_mission_progress(0)
+	mission_failed.emit()
+	GameManager.set_active_job("")
+
+
 func get_current_stage() -> Dictionary:
-    if current_mission == null:
-        return {}
-    return current_mission.stages["stage_%d" % stage_index]
+	if current_mission == null:
+		return {}
+	return current_mission.stages.get("stage_%d" % (stage_index + 1), {})
 
-# Get remaining time
+
+func get_stage_time_limit() -> int:
+	if current_mission == null:
+		return 0
+	var stage := get_current_stage()
+	return int(stage.get("time_limit", current_mission.time_limit_seconds))
+
+
 func get_time_remaining() -> int:
-    return time_remaining
+	return time_remaining
 
-# Get progress
+
 func get_progress() -> int:
-    return progress
+	return progress

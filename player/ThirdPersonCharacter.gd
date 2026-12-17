@@ -5,116 +5,77 @@ extends CharacterBody3D
 @export var jump_force: float = 10.0
 @export var gravity: float = 25.0
 
-var velocity: Vector3
-
-# Grab system
 @onready var left_hand: Node3D = $LeftHand
 @onready var right_hand: Node3D = $RightHand
 @onready var left_ray: RayCast3D = $LeftHand/RayCast3D
 @onready var right_ray: RayCast3D = $RightHand/RayCast3D
 
 var carried_body: RigidBody3D = null
+var carried_joint: PinJoint3D = null
+
 
 func _ready() -> void:
-    velocity = Vector3.ZERO
-    # Ensure raycasts are disabled initially
-    left_ray.enabled = false
-    right_ray.enabled = false
-    set_process_input(true)
+	left_ray.enabled = true
+	right_ray.enabled = true
+
 
 func _physics_process(delta: float) -> void:
-    # ----- Movement -----
-    var input_dir = Vector3.ZERO
-    input_dir.x = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
-    input_dir.z = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
-    input_dir = input_dir.normalized()
-    var speed = walk_speed
-    if Input.get_action_strength("sprint"):
-        speed = sprint_speed
-    velocity.x = input_dir.x * speed
-    velocity.z = input_dir.z * speed
-    velocity.y = move_and_slide(velocity, Vector3.UP).y  # gravity handled by CharacterBody3D
+	var input_dir := Vector2(
+		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+	)
+	if input_dir.length() > 1.0:
+		input_dir = input_dir.normalized()
 
-    # ----- Jump -----
-    if is_on_floor() and Input.get_action_just_pressed("jump"):
-        velocity.y = jump_force
+	var horizontal := Vector3(input_dir.x, 0.0, input_dir.y)
+	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	velocity.x = horizontal.x * speed
+	velocity.z = horizontal.z * speed
 
-    # Apply gravity (handled automatically by CharacterBody3D)
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = jump_force
 
-    # ----- Grab System -----
-    handle_grab()
+	move_and_slide()
+	handle_grab(left_ray, left_hand, "grab_left")
+	handle_grab(right_ray, right_hand, "grab_right")
 
-    # ----- Wobble (if carrying) -----
-    if carried_body:
-        # Apply a small random force based on carried_body's mass
-        var wobble_force = Vector3(
-            randf_range(-0.5, 0.5),
-            randf_range(-0.5, 0.5),
-            randf_range(-0.5, 0.5)
-        ) * carried_body.mass * 0.01
-        apply_central_force(wobble_force)
+	if carried_body:
+		carried_body.apply_central_force(
+			(
+				Vector3(
+					randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25)
+				)
+				* carried_body.mass
+			)
+		)
 
-func handle_grab():
-    # Left hand
-    if Input.is_action_just_pressed("grab_left") and not left_ray.is_colliding():
-        left_ray.cast_to = Vector3(0, 0, -1)  # forward direction; adjust as needed
-        left_ray.enabled = true
-        left_ray.force_raycast_update()
-        if left_ray.is_colliding():
-            var collider = left_ray.get_collider()
-            if collider is RigidBody3D and carried_body == null:
-                carry_body(collider, left_hand)
 
-    # Release left hand
-    if Input.is_action_just_released("grab_left") and carried_body:
-        var joint = get_joint_from_hand(left_hand, carried_body)
-        if joint:
-            joint.queue_free()
-        carried_body.mode = RigidBody3D.MODE_RIGID
-        carried_body = null
+func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:
+	ray.force_raycast_update()
+	if Input.is_action_just_pressed(action) and carried_body == null and ray.is_colliding():
+		var collider := ray.get_collider()
+		if collider is RigidBody3D:
+			carry_body(collider, hand)
+	elif Input.is_action_just_released(action) and carried_body:
+		release_carry()
 
-    # Right hand
-    if Input.is_action_just_pressed("grab_right") and not right_ray.is_colliding():
-        right_ray.cast_to = Vector3(0, 0, -1)
-        right_ray.enabled = true
-        right_ray.force_raycast_update()
-        if right_ray.is_colliding():
-            var collider = right_ray.get_collider()
-            if collider is RigidBody3D and carried_body == null:
-                carry_body(collider, right_hand)
 
-    # Release right hand
-    if Input.is_action_just_released("grab_right") and carried_body:
-        var joint = get_joint_from_hand(right_hand, carried_body)
-        if joint:
-            joint.queue_free()
-        carried_body.mode = RigidBody3D.MODE_RIGID
-        carried_body = null
+func carry_body(body: RigidBody3D, hand: Node3D) -> void:
+	body.freeze = true
+	carried_joint = PinJoint3D.new()
+	carried_joint.name = "CarryJoint"
+	hand.add_child(carried_joint)
+	carried_joint.global_position = body.global_position
+	carried_body = body
 
-func carry_body(body: RigidBody3D, hand: Node3D):
-    body.mode = RigidBody3D.MODE_KINEMATIC
-    var joint = PinJoint3D.new()
-    joint.node_a = hand
-    joint.node_b = body
-    hand.add_child(joint)  # attach to hand
-    carried_body = body
 
-func release_carry(hand: Node3D):
-    if carried_body:
-        var joint = get_joint_from_hand(hand, carried_body)
-        if joint:
-            joint.queue_free()
-        carried_body.mode = RigidBody3D.MODE_RIGID
-        carried_body = null
-
-func get_joint_from_hand(hand: Node3D, body: RigidBody3D) -> PinJoint3D:
-    for child in hand.get_children():
-        if child is PinJoint3D and child.node_b == body:
-            return child
-    return null
-
-func get_carryed_body_from_hand(hand: Node3D) -> RigidBody3D:
-    for child in hand.get_children():
-        if child is PinJoint3D:
-            return child.node_b
-    return null
+func release_carry() -> void:
+	if carried_joint:
+		carried_joint.queue_free()
+	carried_joint = null
+	if carried_body:
+		carried_body.freeze = false
+		carried_body = null

@@ -1,40 +1,52 @@
 extends CanvasLayer
-
-# JobBoard UI
 class_name JobBoard
 
-@onready var vbox_jobs: VBoxContainer = $VBoxJobs
-@onready var button_template: Button = $ButtonTemplate
-@onready var panel_root: Panel = $PanelRoot
+signal job_selected(job_name: String)
 
-# List of available jobs
-var available_jobs: Array = []
+@onready var panel_root: PanelContainer = $PanelRoot
+@onready var vbox_jobs: VBoxContainer = $PanelRoot/Margin/VBoxJobs
+@onready var reputation_label: Label = $PanelRoot/Margin/VBoxJobs/Status
 
-# Callback to open the job selection screen
+
+func _ready() -> void:
+	panel_root.visible = false
+	GameManager.reputation_changed.connect(refresh)
+	GameManager.cash_changed.connect(refresh)
+	refresh()
+
+
 func open_job_board() -> void:
-    # Clear existing jobs
-    vbox_jobs.clear()
-    
-    # Populate with job buttons
-    for job in available_jobs:
-        var button = button_template.duplicate()
-        button.text = "%s\n%s" % [job.job_name, job.description]
-        button.tooltip_text = "Reward: $%d | Difficulty: %d" % [job.reward_cash, job.difficulty]
-        button.connect("pressed", callable(self).bind("select_job", job.job_name))
-        vbox_jobs.add_child(button)
-    
-    panel_root.visible = true
+	refresh()
+	panel_root.visible = true
+
 
 func close_job_board() -> void:
-    panel_root.visible = false
+	panel_root.visible = false
+
+
+func refresh(_value: int = 0) -> void:
+	reputation_label.text = (
+		"Reputation: %d  |  Cash: $%d" % [GameManager.get_reputation(), GameManager.get_cash()]
+	)
+	for child in vbox_jobs.get_children():
+		if child is Button:
+			child.queue_free()
+	for job_name in GameManager.job_database.jobs:
+		var job: Job = GameManager.job_database.jobs[job_name]
+		var button := Button.new()
+		var locked := job.required_reputation > GameManager.get_reputation()
+		button.text = (
+			("%s — LOCKED (requires %d rep)" % [job.job_name, job.required_reputation])
+			if locked
+			else ("%s — $%d" % [job.job_name, job.reward_cash])
+		)
+		button.tooltip_text = "%s\nDifficulty: %d/5" % [job.description, job.difficulty]
+		button.disabled = locked or MissionManager.current_mission != null
+		button.pressed.connect(select_job.bind(job.job_name))
+		vbox_jobs.add_child(button)
+
 
 func select_job(job_name: String) -> void:
-    # Notify the system to start the job
-    print("Selecting job: %s" % job_name)
-    # TODO: Notify GameManager or MissionManager to start this job
-    close_job_board()
-
-# Initialize with empty job list
-func _ready() -> void:
-    # Connect button template to close button (if any)
-    pass
+	if GameManager.select_job_from_board(job_name):
+		close_job_board()
+		job_selected.emit(job_name)

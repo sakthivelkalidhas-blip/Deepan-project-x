@@ -1,2 +1,0 @@
-# Job Board UI Scene (res://ui/JobBoard.tscn)
-# This scene contains a GridContainer with job buttons that trigger MissionManager.start_mission(

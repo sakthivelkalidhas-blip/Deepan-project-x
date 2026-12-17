@@ -2,72 +2,104 @@ extends Node
 
 signal cutscene_finished
 
-var cam : Camera3D
-var audio : AudioStreamPlayer3D
-var ui : CanvasLayer
-var title : RichTextLabel
-var credits : RichTextLabel
+var ui: CanvasLayer
+var overlay: ColorRect
+var presenter_label: Label
+var title_label: Label
+var subtitle_label: Label
+var active_tween: Tween
+
 
 func _ready() -> void:
-    cam = $Camera3D
-    audio = AudioStreamPlayer3D.new()
-    audio.name = "AmbientCity"
-    audio.stream = preload("res://audio/city_ambience.ogg")
-    add_child(audio)
-    audio.stop()
-    ui = CanvasLayer.new()
-    ui.name = "UIOverlay"
-    add_child(ui)
-    title = RichTextLabel.new()
-    title.text = "[center]Deepan Gaming Industries presents...[/center]"
-    title.align = RichTextLabel.ALIGN_CENTER
-    title.valign = RichTextLabel.ALIGN_MIDDLE
-    ui.add_child(title)
-    credits = RichTextLabel.new()
-    credits.text = "[center]© 2026 Deepan Studios[/center]"
-    credits.align = RichTextLabel.ALIGN_CENTER
-    credits.valign = RichTextLabel.ALIGN_MIDDLE
-    ui.add_child(credits)
-    ui.visible = false
-    title.modulate = Color(1,1,1,0)
-    credits.modulate = Color(1,1,1,0)
-    _setup_env()
+	ui = CanvasLayer.new()
+	ui.name = "CutsceneUI"
+	ui.layer = 100
+	add_child(ui)
 
-func _setup_env() -> void:
-    var env = Environment.new()
-    env.background_sky = Color(0.9,0.5,0.2)
-    env.ambient_light = Color(0.9,0.6,0.4)
-    env.fog_enabled = true
-    env.fog_color = Color(0.2,0.1,0)
-    env.fog_depth = 5.0
-    cam.environment = env
-    cam.settings.dof_enabled = true
-    cam.settings.dof_focus_distance = 15.0
-    cam.settings.dof_aperture = 4.0
+	overlay = ColorRect.new()
+	overlay.color = Color(0.01, 0.01, 0.015, 1)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(overlay)
 
-func start_cutscene() -> void:
-    ui.visible = true
-    var t = create_tween()
-    t.tween_property(title, "modulate:a", 1.0, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-    t.tween_property(credits, "modulate:a", 1.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-    var end_pos = Vector3(0,12,-25)
-    var end_rot = Vector3(0,0,0)
-    t.tween_property(cam, "global_position", end_pos, 4.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-    t.tween_property(cam, "rotation", end_rot, 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-    t.tween_callback(_on_cam_done)
+	presenter_label = _create_label(0.12)
+	title_label = _create_label(0.42)
+	subtitle_label = _create_label(0.56)
+	_set_visible(false)
 
-func _on_cam_done() -> void:
-    var t = create_tween()
-    t.tween_property(title, "modulate:a", 0.0, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-    t.tween_property(credits, "modulate:a", 0.0, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-    t.tween_callback(_finish)
 
-func _finish() -> void:
-    audio.stop()
-    ui.visible = false
-    cam.global_position = Vector3(0,5,0)
-    cam.rotation = Vector3.ZERO
-    var gm = get_node("/root/core/GameManager")
-    gm.set_cash(0)
-    gm.set_active_job("")
-    emit_signal("cutscene_finished")
+func _create_label(vertical_position: float) -> Label:
+	var label := Label.new()
+	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	label.offset_top = 720.0 * vertical_position
+	label.offset_bottom = label.offset_top + 100.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	label.modulate.a = 0.0
+	ui.add_child(label)
+	return label
+
+
+func _set_visible(is_visible: bool) -> void:
+	ui.visible = is_visible
+
+
+func start_opening_cutscene() -> void:
+	_start_card_sequence("DEEPAN STUDIOS", "PRESENTS", "DEEPAN PROJECT X")
+
+
+func start_mission_cutscene(job_name: String, objective: String) -> void:
+	_start_card_sequence("MISSION START", job_name, objective)
+
+
+func start_completion_cutscene(job_name: String) -> void:
+	_start_card_sequence("MISSION COMPLETE", job_name, "REWARD RECEIVED")
+
+
+func start_failure_cutscene() -> void:
+	_start_card_sequence("MISSION FAILED", "Try again", "Job board reloading")
+
+
+func _start_card_sequence(
+	presenter_text: String, title_text: String, subtitle_text: String
+) -> void:
+	if active_tween:
+		active_tween.kill()
+
+	presenter_label.text = presenter_text
+	title_label.text = title_text
+	subtitle_label.text = subtitle_text
+	presenter_label.modulate.a = 0.0
+	title_label.modulate.a = 0.0
+	subtitle_label.modulate.a = 0.0
+	overlay.modulate.a = 1.0
+	_set_visible(true)
+
+	active_tween = create_tween()
+	active_tween.set_parallel(false)
+	active_tween.tween_property(presenter_label, "modulate:a", 1.0, 0.55)
+	active_tween.tween_property(title_label, "modulate:a", 1.0, 0.65)
+	active_tween.tween_property(subtitle_label, "modulate:a", 1.0, 0.45)
+	active_tween.tween_interval(1.4)
+	active_tween.tween_property(subtitle_label, "modulate:a", 0.0, 0.35)
+	active_tween.tween_property(title_label, "modulate:a", 0.0, 0.45)
+	active_tween.tween_property(presenter_label, "modulate:a", 0.0, 0.35)
+	active_tween.tween_property(overlay, "modulate:a", 0.0, 0.45)
+	active_tween.finished.connect(_finish_cutscene)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if ui.visible and event.is_action_pressed("ui_cancel"):
+		_finish_cutscene()
+
+
+func _finish_cutscene() -> void:
+	if active_tween:
+		active_tween.kill()
+	active_tween = null
+	presenter_label.modulate.a = 0.0
+	title_label.modulate.a = 0.0
+	subtitle_label.modulate.a = 0.0
+	_set_visible(false)
+	cutscene_finished.emit()
