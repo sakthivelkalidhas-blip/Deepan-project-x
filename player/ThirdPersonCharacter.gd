@@ -20,6 +20,7 @@ var camera_pitch: float = GameConstants.CAMERA_PITCH_MIN
 
 var mobile_controls: MobileControlsManager
 var input_router: InputRouter
+const DEFAULT_PLAYER_MODEL_PATH: String = "res://assets/glb/q-animated-characters-Casual_Male-default.glb"
 
 
 func _ready() -> void:
@@ -48,20 +49,42 @@ func _ready() -> void:
 
 
 func _create_fallback_model() -> void:
-		var existing := get_node_or_null("PlayerModel") as Node3D
-		if is_instance_valid(existing):
+	var existing := get_node_or_null("PlayerModel") as Node3D
+	if is_instance_valid(existing):
+		return
+
+	var model_resource := load(DEFAULT_PLAYER_MODEL_PATH)
+	if model_resource is PackedScene:
+		var player_model := (model_resource as PackedScene).instantiate()
+		if player_model is Node3D:
+			player_model.name = "PlayerModel"
+			add_child(player_model)
 			return
-		var model := MeshInstance3D.new()
-		model.name = "PlayerModel"
-		var mesh := CapsuleMesh.new()
-		mesh.radius = 0.45
-		mesh.height = 1.8
-		model.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.18, 0.42, 0.78)
-		model.material_override = material
-		model.position.y = 0.9
-		add_child(model)
+
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var gltf_error := gltf_document.append_from_file(
+		ProjectSettings.globalize_path(DEFAULT_PLAYER_MODEL_PATH),
+		gltf_state
+	)
+	if gltf_error == OK:
+		var gltf_root := gltf_document.generate_scene(gltf_state)
+		if gltf_root is Node3D:
+			gltf_root.name = "PlayerModel"
+			add_child(gltf_root)
+			return
+
+	var model := MeshInstance3D.new()
+	model.name = "PlayerModel"
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.45
+	mesh.height = 1.8
+	model.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.18, 0.42, 0.78)
+	model.material_override = material
+	model.position.y = 0.9
+	add_child(model)
 
 
 func _create_camera() -> void:
