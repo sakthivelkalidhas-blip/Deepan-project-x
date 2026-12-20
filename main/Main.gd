@@ -8,10 +8,18 @@ class_name Main
 @onready var progress_bar: ProgressBar = $UI/HUD/ProgressBar
 @onready var timer_label: Label = $UI/HUD/Timer
 @onready var complete_button: Button = $UI/HUD/CompleteObjective
+@onready var district_label: Label = $UI/HUD/DistrictLabel
 @onready var cutscene: IntroCutsceneManager = $IntroCutsceneManager
+var city_world: Node3D
 
 
 func _ready() -> void:
+	$World.visible = false
+	var city_script := load("res://world/CityWorld.gd")
+	city_world = Node3D.new()
+	city_world.set_script(city_script)
+	city_world.name = "OpenWorldCity"
+	add_child(city_world)
 	open_button.pressed.connect(_open_job_board)
 	complete_button.pressed.connect(_complete_objective)
 	job_board.job_selected.connect(_on_job_selected)
@@ -26,6 +34,12 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("open_job_board"):
+		_open_job_board()
+	if is_instance_valid(city_world):
+		var player_node := city_world.find_child("Player", true, false) as CharacterBody3D
+		if player_node:
+			district_label.text = _get_district_name(player_node.global_position)
 	if MissionManager.current_mission:
 		var stage := MissionManager.get_current_stage()
 		timer_label.text = "Time: %ds" % MissionManager.get_time_remaining()
@@ -35,6 +49,20 @@ func _process(_delta: float) -> void:
 		)
 	else:
 		timer_label.text = ""
+
+
+func _get_district_name(position: Vector3) -> String:
+	if position.x > 105.0:
+		return "HARBOR POINT"
+	if position.x < -60.0 and position.z < -60.0:
+		return "OLD QUARTER"
+	if position.x > 60.0 and position.z < -60.0:
+		return "CREATIVE DISTRICT"
+	if absf(position.x) < 55.0 and absf(position.z) < 55.0:
+		return "DOWNTOWN"
+	if position.z > 60.0:
+		return "CENTRAL PARK"
+	return "METRO DISTRICT"
 
 
 func _open_job_board() -> void:

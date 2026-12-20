@@ -16,6 +16,11 @@ window/stretch/mode="canvas_items"
 
 [input]
 
+open_job_board={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
+
 move_left={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":65)]
