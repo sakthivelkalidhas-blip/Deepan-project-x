@@ -17,6 +17,18 @@ Run the smoke test:
 xvfb-run -a godot --headless --path . --script res://tests/smoke_test.gd
 ```
 
+Import and quit the project:
+
+```bash
+xvfb-run -a godot --headless --path . --editor --quit
+```
+
+Run the main scene headlessly for 300 frames:
+
+```bash
+xvfb-run -a godot --headless --path . --quit-after 300
+```
+
 Export builds with the Godot export CLI. Add an export preset in the editor first, then:
 
 ```bash

@@ -1,8 +1,6 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://player/ThirdPersonCharacter.gd" id="1"]
-[ext_resource type="PackedScene" path="res://assets/glb/q-animated-characters-Casual_Male-custom.glb" id="2"]
-
 [sub_resource type="CapsuleShape3D" id="4"]
 radius = 0.45
 height = 1.8
@@ -13,9 +11,6 @@ script = ExtResource("1")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.9, 0)
 shape = SubResource("4")
-
-[node name="PlayerModel" parent="." instance=ExtResource("2")]
-scale = Vector3(1.05, 1.05, 1.05)
 
 [node name="LeftHand" type="Node3D" parent="."]
 position = Vector3(-0.65, 1.1, 0)

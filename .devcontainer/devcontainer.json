@@ -2,11 +2,8 @@
   "name": "Deepan Project X - Godot 4",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "postCreateCommand": "bash .devcontainer/post-create.sh",
-  "containerEnv": {
-    "PATH": "/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-  },
   "remoteEnv": {
-    "PATH": "${containerEnv:PATH}:${containerWorkspaceFolder}/.tools/godot:${containerEnv:HOME}/.local/bin"
+    "PATH": "${containerWorkspaceFolder}/.tools/godot:${containerEnv:HOME}/.local/bin:${containerEnv:PATH}"
   },
   "customizations": {
     "vscode": {

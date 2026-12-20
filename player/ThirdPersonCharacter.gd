@@ -23,6 +23,7 @@ var input_router: InputRouter
 
 
 func _ready() -> void:
+	_create_fallback_model()
 	left_hand = get_node_or_null("LeftHand") as Node3D
 	right_hand = get_node_or_null("RightHand") as Node3D
 	left_ray = get_node_or_null("LeftHand/RayCast3D") as RayCast3D
@@ -44,6 +45,23 @@ func _ready() -> void:
 		input_router.drop_or_throw.connect(release_carry)
 		input_router.brace.connect(_on_brace)
 		mobile_controls = input_router.mobile_controls as MobileControlsManager
+
+
+func _create_fallback_model() -> void:
+		var existing := get_node_or_null("PlayerModel") as Node3D
+		if is_instance_valid(existing):
+			return
+		var model := MeshInstance3D.new()
+		model.name = "PlayerModel"
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.45
+		mesh.height = 1.8
+		model.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.18, 0.42, 0.78)
+		model.material_override = material
+		model.position.y = 0.9
+		add_child(model)
 
 
 func _create_camera() -> void:
