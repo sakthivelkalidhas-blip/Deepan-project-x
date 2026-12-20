@@ -21,10 +21,13 @@ var camera_pitch: float = GameConstants.CAMERA_PITCH_MIN
 var mobile_controls: MobileControlsManager
 var input_router: InputRouter
 const DEFAULT_PLAYER_MODEL_PATH: String = "res://assets/glb/q-animated-characters-Casual_Male-default.glb"
+var _player_animation_player: AnimationPlayer
+var _player_current_animation: String = ""
 
 
 func _ready() -> void:
 	_create_fallback_model()
+	_cache_player_animation_player()
 	left_hand = get_node_or_null("LeftHand") as Node3D
 	right_hand = get_node_or_null("RightHand") as Node3D
 	left_ray = get_node_or_null("LeftHand/RayCast3D") as RayCast3D
@@ -144,10 +147,32 @@ func _physics_process(delta: float) -> void:
 		velocity.y = -0.1
 	move_and_slide()
 	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+	_update_player_animation(horizontal)
 
 	handle_grab(left_ray, left_hand, "grab_left")
 	handle_grab(right_ray, right_hand, "grab_right")
 	_update_carry_feedback()
+
+
+func _cache_player_animation_player() -> void:
+	var model := get_node_or_null("PlayerModel") as Node3D
+	if is_instance_valid(model):
+		_player_animation_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+
+func _update_player_animation(horizontal: Vector3) -> void:
+	if not is_instance_valid(_player_animation_player):
+		return
+	var target_name := "Idle"
+	if horizontal.length_squared() > 0.01:
+		target_name = "Walk_Carry" if is_instance_valid(carried_body) else "Walk"
+	for animation_name in _player_animation_player.get_animation_list():
+		if animation_name.ends_with("|" + target_name) or animation_name == target_name:
+			target_name = animation_name
+			break
+	if target_name != _player_current_animation:
+		_player_animation_player.play(target_name)
+		_player_current_animation = target_name
 
 
 func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:

@@ -29,6 +29,10 @@ func _create_environment() -> void:
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.58, 0.74, 0.84)
 	environment.fog_density = 0.0018
+	environment.glow_enabled = false
+	environment.ssao_enabled = false
+	environment.ssr_enabled = false
+	environment.sdfgi_enabled = false
 	world_environment.environment = environment
 	city.add_child(world_environment)
 
@@ -36,6 +40,9 @@ func _create_environment() -> void:
 	sun.rotation_degrees = Vector3(-42.0, -38.0, 0.0)
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_fade_start = 0.8
 	city.add_child(sun)
 
 

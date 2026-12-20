@@ -348,7 +348,7 @@ func _recover_character() -> void:
 		_ragdoll_proxy.freeze = true
 		_ragdoll_proxy.linear_velocity = Vector3.ZERO
 		_ragdoll_proxy.angular_velocity = Vector3.ZERO
-	_ragdoll_proxy.visible = false
+		_ragdoll_proxy.visible = false
 	rotation = Vector3.ZERO
 	if is_instance_valid(_body_collision):
 		_body_collision.disabled = false
@@ -574,4 +574,6 @@ func _set_walking_animation(animation_hint: String) -> void:
 	if target_name.is_empty() and animation_player.get_animation_list().size() > 0:
 		target_name = animation_player.get_animation_list()[0]
 	if not target_name.is_empty():
-		animation_player.play(target_name)
+		if animation_player.is_playing() and animation_player.current_animation != target_name:
+			animation_player.play(target_name)
+			animation_player.seek(0.0, true)

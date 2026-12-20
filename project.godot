@@ -2,6 +2,7 @@
 
 config/name="Deepan Project X"
 run/main_scene="res://main/Main.tscn"
+config/features=PackedStringArray("4.8")
 
 [autoload]
 
