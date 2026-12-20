@@ -5,38 +5,63 @@ extends CharacterBody3D
 @export var jump_force: float = 10.0
 @export var gravity: float = 25.0
 
-@onready var left_hand: Node3D = $LeftHand
-@onready var right_hand: Node3D = $RightHand
-@onready var left_ray: RayCast3D = $LeftHand/RayCast3D
-@onready var right_ray: RayCast3D = $RightHand/RayCast3D
+var left_hand: Node3D
+var right_hand: Node3D
+var left_ray: RayCast3D
+var right_ray: RayCast3D
 
 var carried_body: RigidBody3D = null
 var carried_joint: PinJoint3D = null
+var mobile_move: Vector2 = Vector2.ZERO
+var mobile_sprinting: bool = false
+var mobile_controls: MobileControlsManager
+var input_router: InputRouter
 
 
 func _ready() -> void:
-	left_ray.enabled = true
-	right_ray.enabled = true
+	left_hand = get_node_or_null("LeftHand") as Node3D
+	right_hand = get_node_or_null("RightHand") as Node3D
+	left_ray = get_node_or_null("LeftHand/RayCast3D") as RayCast3D
+	right_ray = get_node_or_null("RightHand/RayCast3D") as RayCast3D
+	if is_instance_valid(left_ray):
+		left_ray.enabled = true
+	if is_instance_valid(right_ray):
+		right_ray.enabled = true
+	input_router = get_node_or_null("/root/InputRouter") as InputRouter
+	if is_instance_valid(input_router):
+		input_router.register_player(self)
+		_connect_input_router(input_router)
+		mobile_controls = input_router.mobile_controls as MobileControlsManager
+
+
+func _connect_input_router(router: InputRouter) -> void:
+	router.move.connect(_on_mobile_move)
+	router.look.connect(_on_mobile_look)
+	router.jump.connect(_on_mobile_jump)
+	router.dash.connect(_on_mobile_dash)
+	router.grab_left.connect(_on_mobile_grab_left)
+	router.grab_right.connect(_on_mobile_grab_right)
+	router.drop_or_throw.connect(release_carry)
+	router.brace.connect(_on_mobile_brace)
 
 
 func _physics_process(delta: float) -> void:
-	var input_dir := Vector2(
-		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
-		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
-	)
+	var input_dir := mobile_move
 	if input_dir.length() > 1.0:
 		input_dir = input_dir.normalized()
 
+	if is_instance_valid(input_router) and not input_router.profile.is_touchscreen:
+		mobile_sprinting = Input.is_action_pressed("sprint")
+
 	var horizontal := Vector3(input_dir.x, 0.0, input_dir.y)
-	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	var speed := sprint_speed if mobile_sprinting else walk_speed
 	velocity.x = horizontal.x * speed
 	velocity.z = horizontal.z * speed
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
-		if Input.is_action_just_pressed("jump"):
-			velocity.y = jump_force
+		velocity.y = -0.1
 
 	move_and_slide()
 	handle_grab(left_ray, left_hand, "grab_left")
@@ -51,9 +76,16 @@ func _physics_process(delta: float) -> void:
 				* carried_body.mass
 			)
 		)
+	if is_instance_valid(mobile_controls):
+		mobile_controls.set_stamina_ratio(
+			clampf(1.0 - velocity.length() / sprint_speed, 0.0, 1.0),
+			mobile_sprinting or carried_body != null
+		)
 
 
 func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:
+	if not is_instance_valid(ray) or not is_instance_valid(hand):
+		return
 	ray.force_raycast_update()
 	if Input.is_action_just_pressed(action) and carried_body == null and ray.is_colliding():
 		var collider := ray.get_collider()
@@ -70,6 +102,11 @@ func carry_body(body: RigidBody3D, hand: Node3D) -> void:
 	hand.add_child(carried_joint)
 	carried_joint.global_position = body.global_position
 	carried_body = body
+	if is_instance_valid(input_router):
+		input_router.set_mode("carrying")
+	if is_instance_valid(mobile_controls):
+		mobile_controls.set_control_mode(MobileControlsManager.ControlMode.CARRYING)
+		mobile_controls.set_stamina_ratio(0.65, true)
 
 
 func release_carry() -> void:
@@ -79,3 +116,41 @@ func release_carry() -> void:
 	if carried_body:
 		carried_body.freeze = false
 		carried_body = null
+	if is_instance_valid(input_router):
+		input_router.set_mode("on_foot")
+	if is_instance_valid(mobile_controls):
+		mobile_controls.set_control_mode(MobileControlsManager.ControlMode.ON_FOOT)
+		mobile_controls.set_stamina_ratio(1.0, false)
+
+
+func _on_mobile_move(direction: Vector2) -> void:
+	mobile_move = direction
+	mobile_sprinting = direction.length() > 0.82
+
+
+func _on_mobile_look(_delta: Vector2) -> void:
+	pass
+
+
+func _on_mobile_jump() -> void:
+	if is_on_floor():
+		velocity.y = jump_force
+
+
+func _on_mobile_dash() -> void:
+	mobile_sprinting = true
+
+
+func _on_mobile_grab_left() -> void:
+	if carried_body == null:
+		handle_grab(left_ray, left_hand, "grab_left")
+
+
+func _on_mobile_grab_right() -> void:
+	if carried_body == null:
+		handle_grab(right_ray, right_hand, "grab_right")
+
+
+func _on_mobile_brace() -> void:
+	if carried_body:
+		carried_body.apply_central_impulse(Vector3.UP * carried_body.mass * 2.0)

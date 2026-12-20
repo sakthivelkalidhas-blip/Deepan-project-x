@@ -1,0 +1,577 @@
+extends CharacterBody3D
+
+class_name NPCController
+
+signal npc_state_changed(npc: NPCController, new_state: NPCController.State)
+signal npc_fallen(npc: NPCController)
+signal npc_audio_hook(npc: NPCController, hook_name: String)
+
+enum State {
+	WANDERING,
+	IDLE_SOCIALIZING,
+	WORKING,
+	FLEEING,
+	RAGDOLL_RECOVERING,
+}
+
+enum Personality {
+	CALM,
+	CAUTIOUS,
+	AGGRESSIVE,
+}
+
+@export var gravity: float = 24.0
+@export var ragdoll_duration: float = 2.8
+@export var recovery_duration: float = 1.4
+
+var npc_id: int = -1
+var personality: Personality = Personality.CALM
+var walk_speed: float = 1.5
+var current_state: State = State.WANDERING
+var ragdoll_immunity_timer: float = 0.0
+
+var waypoint: Vector3 = Vector3.ZERO
+var work_point: Vector3 = Vector3.ZERO
+var flee_source: Vector3 = Vector3.ZERO
+var state_timer: float = 0.0
+var stuck_timer: float = 0.0
+var previous_position: Vector3 = Vector3.ZERO
+
+var _body_collision: CollisionShape3D
+var _ragdoll_proxy: RigidBody3D
+var _ragdoll_collision: CollisionShape3D
+var _model: Node3D
+var _recovery_elapsed: float = 0.0
+var _ragdoll_elapsed: float = 0.0
+var _recovering: bool = false
+var _reaction_bubble: Label3D
+var _reaction_timer: float = 0.0
+var _interaction_indicator: Label3D
+var _interaction_cooldown: float = 0.0
+var _offered_job_name: String = ""
+var _crosswalk_wait: float = 0.0
+
+
+func _ready() -> void:
+	_create_body_collision()
+	_create_ragdoll_proxy()
+	_create_reaction_bubble()
+	_create_interaction_indicator()
+
+
+func configure(config: Dictionary) -> void:
+	npc_id = int(config.get("npc_id", npc_id))
+	name = "NPC_%03d" % npc_id
+	personality = config.get("personality", Personality.CALM) as Personality
+	walk_speed = float(config.get("walk_speed", randf_range(1.2, 2.4)))
+
+	apply_appearance(config.get("model_path", ""), config.get("scale", 1.0))
+	waypoint = config.get("waypoint", global_position)
+	work_point = config.get("work_point", global_position)
+	_offered_job_name = str(config.get("job_name", ""))
+	_update_interaction_indicator()
+	set_state(State.WANDERING)
+
+
+func apply_appearance(model_path: String, model_scale: float) -> void:
+	if is_instance_valid(_model):
+		_model.queue_free()
+		_model = null
+
+	var resource := load(model_path) if not model_path.is_empty() else null
+	if resource is PackedScene:
+		_model = (resource as PackedScene).instantiate()
+		add_child(_model)
+		_model.scale = Vector3.ONE * model_scale
+	else:
+		_model = MeshInstance3D.new()
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.38
+		mesh.height = 1.55
+		(_model as MeshInstance3D).mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color.from_hsv(randf(), 0.55, 0.82)
+		(_model as MeshInstance3D).material_override = material
+		_model.position = Vector3.UP * 0.95
+		add_child(_model)
+
+
+func set_state(next_state: State) -> void:
+	if not is_inside_tree():
+		return
+	if current_state == next_state:
+		return
+
+	current_state = next_state
+	state_timer = 0.0
+	stuck_timer = 0.0
+
+	match next_state:
+		State.WANDERING:
+			_set_walking_animation("walk")
+		State.IDLE_SOCIALIZING:
+			_set_walking_animation("idle")
+		State.WORKING:
+			_set_walking_animation("idle")
+		State.FLEEING:
+			_set_walking_animation("run")
+		State.RAGDOLL_RECOVERING:
+			_enter_ragdoll()
+
+	npc_state_changed.emit(self, next_state)
+
+
+func react_to_danger(source_position: Vector3, intensity: float = 1.0) -> void:
+	if ragdoll_immunity_timer > 0.0:
+		return
+
+	var distance := global_position.distance_to(source_position)
+	if personality == Personality.CAUTIOUS:
+		intensity *= 1.25
+	elif personality == Personality.AGGRESSIVE:
+		intensity *= 0.75
+
+	if intensity >= 0.9 or distance < 8.0:
+		flee_source = source_position
+		set_state(State.FLEEING)
+
+
+func trigger_ragdoll(source_position: Vector3, impulse_strength: float = 7.0) -> void:
+	if ragdoll_immunity_timer > 0.0:
+		return
+	var direction := (global_position - source_position).normalized()
+	if direction.length_squared() < 0.1:
+		direction = -global_transform.basis.z
+	direction.y = clampf(direction.y + 0.45, 0.2, 1.0)
+	set_state(State.RAGDOLL_RECOVERING)
+	_ragdoll_proxy.linear_velocity = direction * impulse_strength
+	_ragdoll_proxy.apply_impulse(direction * impulse_strength, Vector3.UP * 0.35)
+	npc_fallen.emit(self)
+
+
+func reset_state() -> void:
+	ragdoll_immunity_timer = 0.0
+	_ragdoll_elapsed = 0.0
+	_recovery_elapsed = 0.0
+	_recovering = false
+	velocity = Vector3.ZERO
+	current_state = State.WANDERING
+	_recover_character()
+
+
+func react_to_player(context: String, source_position: Vector3) -> void:
+	if _reaction_timer > 0.8:
+		return
+	match context:
+		"sprint":
+			if personality == Personality.CAUTIOUS:
+				_show_reaction("Hey, watch it!")
+			elif personality == Personality.AGGRESSIVE:
+				_show_reaction("Where's the fire?")
+			else:
+				_show_reaction("Whoa!")
+			react_to_danger(source_position, 0.8)
+		"cargo":
+			_show_reaction("Careful with that!")
+		"bump":
+			_show_reaction("Watch where you're going!")
+			trigger_ragdoll(source_position, 5.5)
+		"reckless_vehicle":
+			_show_reaction("Crazy driver!")
+			react_to_danger(source_position, 1.4)
+
+
+func show_reaction(text: String) -> void:
+	_show_reaction(text)
+
+
+func activate() -> void:
+	process_mode = Node.PROCESS_MODE_INHERIT
+	visible = true
+	add_to_group("npc")
+	if is_instance_valid(_body_collision):
+		_body_collision.disabled = false
+
+
+func deactivate() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	visible = false
+	remove_from_group("npc")
+	velocity = Vector3.ZERO
+	if is_instance_valid(_reaction_bubble):
+		_reaction_bubble.visible = false
+	if is_instance_valid(_interaction_indicator):
+		_interaction_indicator.visible = false
+	if is_instance_valid(_ragdoll_proxy):
+		_ragdoll_proxy.freeze = true
+		_ragdoll_proxy.visible = false
+
+
+func _process(delta: float) -> void:
+	_reaction_timer = maxf(_reaction_timer - delta, 0.0)
+	if is_instance_valid(_reaction_bubble) and _reaction_timer <= 0.0:
+		_reaction_bubble.visible = false
+	_interaction_cooldown = maxf(_interaction_cooldown - delta, 0.0)
+	_update_interaction(delta)
+
+
+func _physics_process(delta: float) -> void:
+	ragdoll_immunity_timer = maxf(ragdoll_immunity_timer - delta, 0.0)
+
+	match current_state:
+		State.WANDERING:
+			_update_wandering(delta)
+		State.IDLE_SOCIALIZING:
+			_update_idle(delta)
+		State.WORKING:
+			_update_working(delta)
+		State.FLEEING:
+			_update_fleeing(delta)
+		State.RAGDOLL_RECOVERING:
+			_update_ragdoll(delta)
+
+	stuck_timer += delta
+	if global_position.distance_to(previous_position) < 0.03 and current_state in [
+		State.WANDERING,
+		State.FLEEING,
+	]:
+		if stuck_timer > 1.0:
+			waypoint = Vector3.ZERO
+			stuck_timer = 0.0
+			_request_new_waypoint()
+	previous_position = global_position
+
+
+func _update_wandering(delta: float) -> void:
+	state_timer += delta
+	if waypoint == Vector3.ZERO or global_position.distance_to(waypoint) < 1.2:
+		if state_timer > 2.0:
+			_request_schedule_transition()
+		_request_new_waypoint()
+		return
+	_move_towards(waypoint, walk_speed)
+
+
+func _update_idle(delta: float) -> void:
+	state_timer += delta
+	velocity = Vector3.ZERO
+	_apply_gravity(delta)
+	move_and_slide()
+	if state_timer > randf_range(3.0, 7.0):
+		_request_schedule_transition()
+
+
+func _update_working(delta: float) -> void:
+	state_timer += delta
+	if work_point != Vector3.ZERO and global_position.distance_to(work_point) > 1.0:
+		_move_towards(work_point, walk_speed * 0.8)
+	else:
+		velocity = Vector3.ZERO
+		_apply_gravity(delta)
+		move_and_slide()
+	if state_timer > randf_range(8.0, 16.0):
+		_request_schedule_transition()
+
+
+func _update_fleeing(delta: float) -> void:
+	state_timer += delta
+	var away := (global_position - flee_source).normalized()
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = -global_transform.basis.z
+	velocity.x = away.x * walk_speed * 1.7
+	velocity.z = away.z * walk_speed * 1.7
+	_apply_gravity(delta)
+	_face_direction(away)
+	move_and_slide()
+	if state_timer > 5.0:
+		_request_schedule_transition()
+
+
+func _update_ragdoll(delta: float) -> void:
+	if _recovering:
+		_update_recovery(delta)
+		return
+	_ragdoll_elapsed += delta
+	if is_instance_valid(_ragdoll_proxy) and not _ragdoll_proxy.freeze:
+		if is_instance_valid(_model):
+			_model.global_transform = _ragdoll_proxy.global_transform
+	if _ragdoll_elapsed >= ragdoll_duration:
+		_start_recovery()
+
+
+func _enter_ragdoll() -> void:
+	_ragdoll_elapsed = 0.0
+	_recovery_elapsed = 0.0
+	_recovering = false
+	velocity = Vector3.ZERO
+	if is_instance_valid(_body_collision):
+		_body_collision.disabled = true
+	if is_instance_valid(_ragdoll_proxy):
+		_ragdoll_proxy.global_position = global_position
+		_ragdoll_proxy.freeze = false
+		_ragdoll_proxy.visible = false
+		_ragdoll_proxy.angular_velocity = Vector3(
+			randf_range(-2.0, 2.0),
+			randf_range(-1.0, 1.0),
+			randf_range(-2.0, 2.0)
+		)
+
+
+func _start_recovery() -> void:
+	_recovering = true
+	ragdoll_immunity_timer = 1.5
+	_recovery_elapsed = 0.0
+	if is_instance_valid(_ragdoll_proxy):
+		_ragdoll_proxy.freeze = true
+		_ragdoll_proxy.linear_velocity = Vector3.ZERO
+		_ragdoll_proxy.angular_velocity = Vector3.ZERO
+
+
+func _update_recovery(delta: float) -> void:
+	_recovery_elapsed += delta
+	var target: Transform3D = global_transform
+	target.origin = _ragdoll_proxy.global_position
+	target.basis = Basis.IDENTITY
+	global_position = global_position.lerp(
+		Vector3(target.origin.x, maxf(target.origin.y, 0.95), target.origin.z),
+		delta * 5.0
+	)
+	rotation.z = sin(_recovery_elapsed * 18.0) * 0.12 * (1.0 - _recovery_elapsed / recovery_duration)
+	if _recovery_elapsed >= recovery_duration:
+		_recover_character()
+
+
+func _recover_character() -> void:
+	_recovering = false
+	if is_instance_valid(_ragdoll_proxy):
+		_ragdoll_proxy.freeze = true
+		_ragdoll_proxy.linear_velocity = Vector3.ZERO
+		_ragdoll_proxy.angular_velocity = Vector3.ZERO
+	_ragdoll_proxy.visible = false
+	rotation = Vector3.ZERO
+	if is_instance_valid(_body_collision):
+		_body_collision.disabled = false
+	velocity = Vector3.ZERO
+	set_state(State.WANDERING)
+	_request_new_waypoint()
+
+
+func _request_new_waypoint() -> void:
+	var manager := get_node_or_null("/root/NPCManager")
+	if manager and manager.has_method("get_new_waypoint"):
+		waypoint = manager.get_new_waypoint(global_position)
+	else:
+		var angle := randf() * TAU
+		waypoint = global_position + Vector3(cos(angle) * randf_range(8.0, 18.0), 0.0, sin(angle) * randf_range(8.0, 18.0))
+
+
+func _request_schedule_transition() -> void:
+	var roll := randf()
+	if roll < 0.45:
+		set_state(State.WANDERING)
+	elif roll < 0.72:
+		set_state(State.IDLE_SOCIALIZING)
+	elif roll < 0.88:
+		set_state(State.WORKING)
+	else:
+		set_state(State.FLEEING)
+		var manager := get_node_or_null("/root/NPCManager")
+		if manager and manager.has_method("get_player_position"):
+			flee_source = manager.get_player_position()
+
+
+func _move_towards(target: Vector3, speed: float) -> void:
+	var direction := (target - global_position)
+	direction.y = 0.0
+	if direction.length_squared() < 0.01:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
+
+	if _crossing_road(global_position, target):
+		_crosswalk_wait = maxf(_crosswalk_wait, randf_range(0.8, 2.2))
+	if _crosswalk_wait > 0.0:
+		_crosswalk_wait -= get_physics_process_delta_time()
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
+
+	direction = direction.normalized()
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
+	_apply_gravity(get_physics_process_delta_time())
+	_face_direction(direction)
+	move_and_slide()
+	for index in get_slide_collision_count():
+		var collision := get_slide_collision(index)
+		if collision and collision.get_collider():
+			_request_new_waypoint()
+
+
+func _apply_gravity(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		velocity.y = -0.1
+
+
+func _face_direction(direction: Vector3) -> void:
+	if direction.length_squared() > 0.01:
+		var target_yaw := atan2(direction.x, direction.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, 0.12)
+
+
+func _crossing_road(from: Vector3, to: Vector3) -> bool:
+	var road_coordinates: Array[float] = [-140.0, -92.0, -44.0, 4.0, 52.0, 100.0, 148.0]
+	for coordinate in road_coordinates:
+		if (
+			minf(from.x, to.x) <= coordinate + 7.0
+			and maxf(from.x, to.x) >= coordinate - 7.0
+		):
+			if absf(from.z - coordinate) < 18.0 or absf(to.z - coordinate) < 18.0:
+				return true
+		if (
+			minf(from.z, to.z) <= coordinate + 7.0
+			and maxf(from.z, to.z) >= coordinate - 7.0
+		):
+			if absf(from.x - coordinate) < 18.0 or absf(to.x - coordinate) < 18.0:
+				return true
+	return false
+
+
+func _create_reaction_bubble() -> void:
+	_reaction_bubble = Label3D.new()
+	_reaction_bubble.name = "ReactionBubble"
+	_reaction_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_reaction_bubble.no_depth_test = true
+	_reaction_bubble.font_size = 24
+	_reaction_bubble.outline_size = 5
+	_reaction_bubble.position = Vector3.UP * 2.35
+	_reaction_bubble.visible = false
+	add_child(_reaction_bubble)
+
+
+func _create_interaction_indicator() -> void:
+	_interaction_indicator = Label3D.new()
+	_interaction_indicator.name = "JobIndicator"
+	_interaction_indicator.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_interaction_indicator.no_depth_test = true
+	_interaction_indicator.font_size = 32
+	_interaction_indicator.outline_size = 6
+	_interaction_indicator.modulate = Color(1.0, 0.82, 0.2)
+	_interaction_indicator.position = Vector3.UP * 2.7
+	_interaction_indicator.visible = false
+	add_child(_interaction_indicator)
+
+
+func _show_reaction(text: String) -> void:
+	if not is_instance_valid(_reaction_bubble):
+		return
+	_reaction_bubble.text = text
+	_reaction_bubble.visible = true
+	_reaction_timer = 2.2
+	npc_audio_hook.emit(self, "npc_reaction:" + text.to_lower().replace(" ", "_"))
+
+
+func _update_interaction_indicator() -> void:
+	if not is_instance_valid(_interaction_indicator):
+		return
+	if _offered_job_name.is_empty():
+		_interaction_indicator.visible = false
+		return
+	if MissionManager.current_mission == null:
+		_interaction_indicator.text = "[E] Job: " + _offered_job_name
+	elif MissionManager.current_mission.job_name == _offered_job_name:
+		_interaction_indicator.text = "[E] Turn in: " + _offered_job_name
+	else:
+		_interaction_indicator.text = "[E] Mission in progress"
+
+
+func _update_interaction(_delta: float) -> void:
+	if _offered_job_name.is_empty():
+		if is_instance_valid(_interaction_indicator):
+			_interaction_indicator.visible = false
+		return
+
+	_update_interaction_indicator()
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if not is_instance_valid(player):
+		return
+	var in_range := global_position.distance_to(player.global_position) <= 3.2
+	if is_instance_valid(_interaction_indicator):
+		_interaction_indicator.visible = in_range
+	if in_range and Input.is_action_just_pressed("interact") and _interaction_cooldown <= 0.0:
+		_interaction_cooldown = 0.75
+		_interact_with_job_giver()
+
+
+func offered_job_name() -> String:
+	return _offered_job_name
+
+
+func interact_with_job_giver() -> void:
+	if _interaction_cooldown > 0.0:
+		return
+	_interaction_cooldown = 0.75
+	_interact_with_job_giver()
+
+
+func _interact_with_job_giver() -> void:
+	if MissionManager.current_mission == null:
+		if GameManager.select_job_from_board(_offered_job_name):
+			_show_reaction("Thanks. The job is on.")
+	elif MissionManager.current_mission.job_name == _offered_job_name:
+		var remaining := 100 - MissionManager.get_progress()
+		if remaining > 0:
+			MissionManager.update_progress(remaining)
+		else:
+			MissionManager.complete_mission()
+		_show_reaction("Good work!")
+	else:
+		_show_reaction("Finish your current job first.")
+
+
+func _create_body_collision() -> void:
+	_body_collision = CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.38
+	shape.height = 1.55
+	_body_collision.shape = shape
+	_body_collision.position = Vector3.UP * 0.95
+	add_child(_body_collision)
+
+
+func _create_ragdoll_proxy() -> void:
+	_ragdoll_proxy = RigidBody3D.new()
+	_ragdoll_proxy.name = "RagdollProxy"
+	_ragdoll_proxy.freeze = true
+	_ragdoll_proxy.top_level = true
+	_ragdoll_proxy.visible = false
+	_ragdoll_proxy.collision_layer = 0
+	_ragdoll_proxy.collision_mask = 1
+	_ragdoll_collision = CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.38
+	shape.height = 1.35
+	_ragdoll_collision.shape = shape
+	_ragdoll_proxy.add_child(_ragdoll_collision)
+	add_child(_ragdoll_proxy)
+
+
+func _set_walking_animation(animation_hint: String) -> void:
+	if not is_instance_valid(_model):
+		return
+	var animation_player := _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not is_instance_valid(animation_player):
+		return
+	var target_name := ""
+	for animation_name in animation_player.get_animation_list():
+		var lower_name := animation_name.to_lower()
+		if lower_name.contains(animation_hint):
+			target_name = animation_name
+			break
+	if target_name.is_empty() and animation_player.get_animation_list().size() > 0:
+		target_name = animation_player.get_animation_list()[0]
+	if not target_name.is_empty():
+		animation_player.play(target_name)

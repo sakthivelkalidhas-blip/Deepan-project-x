@@ -1,5 +1,7 @@
 extends Node
 
+class_name IntroCutsceneManager
+
 signal cutscene_finished
 
 var ui: CanvasLayer

@@ -9,17 +9,38 @@ class_name Main
 @onready var timer_label: Label = $UI/HUD/Timer
 @onready var complete_button: Button = $UI/HUD/CompleteObjective
 @onready var district_label: Label = $UI/HUD/DistrictLabel
-@onready var cutscene: IntroCutsceneManager = $IntroCutsceneManager
+@onready var cutscene: Node = $IntroCutsceneManager
 var city_world: Node3D
+var mobile_controls: MobileControlsManager
+var mobile_hud: MobileHUD
+var input_router: InputRouter
 
 
 func _ready() -> void:
 	$World.visible = false
+	$UI/HUD.visible = false
+
+	mobile_controls = MobileControlsManager.new()
+	mobile_controls.name = "MobileControlsManager"
+	add_child(mobile_controls)
+
+	mobile_hud = MobileHUD.new()
+	mobile_hud.name = "MobileHUD"
+	add_child(mobile_hud)
+
+	input_router = get_node_or_null("/root/InputRouter") as InputRouter
+	if is_instance_valid(input_router):
+		input_router.configure()
+		input_router.register_mobile_controls(mobile_controls)
+		mobile_controls.apply_profile(input_router.profile)
+
 	var city_script := load("res://world/CityWorld.gd")
 	city_world = Node3D.new()
 	city_world.set_script(city_script)
 	city_world.name = "OpenWorldCity"
 	add_child(city_world)
+	if is_instance_valid(input_router) and city_world.has_method("get_active_player"):
+		input_router.register_player(city_world.get_active_player())
 	open_button.pressed.connect(_open_job_board)
 	complete_button.pressed.connect(_complete_objective)
 	job_board.job_selected.connect(_on_job_selected)
@@ -40,6 +61,9 @@ func _process(_delta: float) -> void:
 		var player_node := city_world.find_child("Player", true, false) as CharacterBody3D
 		if player_node:
 			district_label.text = _get_district_name(player_node.global_position)
+			if is_instance_valid(mobile_controls):
+				if city_world.has_method("get_context_prompt"):
+					mobile_controls.set_context(str(city_world.get_context_prompt()))
 	if MissionManager.current_mission:
 		var stage := MissionManager.get_current_stage()
 		timer_label.text = "Time: %ds" % MissionManager.get_time_remaining()

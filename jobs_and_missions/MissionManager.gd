@@ -1,5 +1,4 @@
 extends Node
-class_name MissionManager
 
 signal mission_started(mission: Job)
 signal mission_progress_updated(progress: int)
