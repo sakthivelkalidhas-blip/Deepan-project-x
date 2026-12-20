@@ -1,11 +1,11 @@
 extends Node3D
 class_name CityVehicleController
 
-@export var max_speed: float = 22.0
-@export var acceleration: float = 14.0
-@export var braking: float = 28.0
-@export var handbrake_drag: float = 10.0
-@export var steering_speed: float = 1.8
+@export var max_speed: float = GameConstants.VEHICLE_MAX_SPEED
+@export var acceleration: float = GameConstants.VEHICLE_ACCELERATION
+@export var braking: float = GameConstants.VEHICLE_BRAKING
+@export var handbrake_drag: float = GameConstants.VEHICLE_HANDBRAKE_DRAG
+@export var steering_speed: float = GameConstants.VEHICLE_STEERING_SPEED
 
 var driver: CharacterBody3D
 var is_driving: bool = false
@@ -20,12 +20,10 @@ var steering: float = 0.0
 
 func _ready() -> void:
 	add_to_group("traffic_vehicle")
-	# Preserve metadata initialized by the traffic spawner.  NPC reactions read
-	# these values, so runtime controllers must not reset them unconditionally.
-	if not has_meta("traffic_speed"):
-		set_meta("traffic_speed", 0.0)
-	if not has_meta("traffic_direction"):
-		set_meta("traffic_direction", 1.0)
+	if not has_meta(GameConstants.TRAFFIC_SPEED_KEY):
+		set_meta(GameConstants.TRAFFIC_SPEED_KEY, 0.0)
+	if not has_meta(GameConstants.TRAFFIC_DIRECTION_KEY):
+		set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0)
 	heading = rotation.y
 
 
@@ -35,7 +33,7 @@ func enter(player: CharacterBody3D) -> bool:
 	driver = player
 	is_driving = true
 	driver.process_mode = Node.PROCESS_MODE_DISABLED
-	set_meta("traffic_speed", absf(speed))
+	set_meta(GameConstants.TRAFFIC_SPEED_KEY, absf(speed))
 	return true
 
 
@@ -87,4 +85,4 @@ func _process(delta: float) -> void:
 		heading += steering * steering_speed * delta * signf(speed)
 		rotation.y = heading
 	position += global_transform.basis.z * speed * delta
-	set_meta("traffic_speed", absf(speed))
+	set_meta(GameConstants.TRAFFIC_SPEED_KEY, absf(speed))

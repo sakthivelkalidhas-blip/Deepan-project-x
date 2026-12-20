@@ -18,12 +18,12 @@ signal exit_vehicle
 
 enum ControlMode { ON_FOOT, CARRYING, DRIVING }
 
-@export var idle_opacity: float = 0.25
-@export var active_opacity: float = 0.78
-@export var control_scale: float = 1.0
+@export var idle_opacity: float = GameConstants.MOBILE_IDLE_OPACITY
+@export var active_opacity: float = GameConstants.MOBILE_ACTIVE_OPACITY
+@export var control_scale: float = GameConstants.MOBILE_CONTROL_SCALE
 @export var force_touch_controls: bool = false
-@export var move_deadzone: float = 0.16
-@export var sprint_rim: float = 0.82
+@export var move_deadzone: float = GameConstants.PLAYER_MOVE_DEADZONE
+@export var sprint_rim: float = GameConstants.PLAYER_SPRINT_THRESHOLD
 
 var control_mode: ControlMode = ControlMode.ON_FOOT
 var move_value: Vector2 = Vector2.ZERO

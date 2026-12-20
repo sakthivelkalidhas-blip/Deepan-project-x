@@ -1,0 +1,26 @@
+extends SceneTree
+
+
+func _initialize() -> void:
+	var main_scene_path := "res://main/Main.tscn"
+	if not ResourceLoader.exists(main_scene_path):
+		push_error("Smoke check: main scene is missing: " + main_scene_path)
+		quit(1)
+		return
+
+	var packed_scene := load(main_scene_path) as PackedScene
+	if packed_scene == null:
+		push_error("Smoke check: main scene could not be loaded")
+		quit(1)
+		return
+
+	var main_scene := packed_scene.instantiate()
+	if main_scene == null:
+		push_error("Smoke check: main scene could not be instantiated")
+		quit(1)
+		return
+
+	root.add_child(main_scene)
+	print("Godot smoke check passed: " + main_scene_path)
+	main_scene.queue_free()
+	quit(0)

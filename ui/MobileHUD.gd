@@ -6,6 +6,7 @@ var _cash_label: Label
 var _reputation_label: Label
 var _job_label: Label
 var _top_buttons: Control
+var control_mode: String = "on_foot"
 
 
 func _ready() -> void:
@@ -24,7 +25,14 @@ func _ready() -> void:
 
 
 func set_context(prompt: String) -> void:
-	pass
+	if prompt.is_empty() and is_instance_valid(_job_label):
+		_job_label.modulate.a = 0.94
+
+
+func set_control_mode(mode: String) -> void:
+	control_mode = mode
+	if is_instance_valid(_job_label):
+		_job_label.modulate.a = 0.78 if mode == "driving" else 0.94
 
 
 func _process(_delta: float) -> void:

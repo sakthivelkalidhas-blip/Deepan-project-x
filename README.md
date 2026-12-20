@@ -4,7 +4,24 @@ A fully explorable 3D open-world mission game built with Godot 4.
 
 ## Run
 
-Open this folder in Godot 4.4 or newer and run the project. The main scene is `main/Main.tscn`.
+Open this folder in Godot 4 or run it from the Codespaces terminal:
+
+```bash
+godot --path . --editor
+xvfb-run -a godot --path . --headless --quit
+```
+
+Run the smoke test:
+
+```bash
+xvfb-run -a godot --headless --path . --script res://tests/smoke_test.gd
+```
+
+Export builds with the Godot export CLI. Add an export preset in the editor first, then:
+
+```bash
+godot --headless --path . --export-release "Linux/X11" build/Deepan-Project-X.x86_64
+```
 
 ## Play
 

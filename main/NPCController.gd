@@ -21,8 +21,8 @@ enum Personality {
 }
 
 @export var gravity: float = 24.0
-@export var ragdoll_duration: float = 2.8
-@export var recovery_duration: float = 1.4
+@export var ragdoll_duration: float = GameConstants.TIMER_RAGDOLL
+@export var recovery_duration: float = GameConstants.TIMER_RECOVERY
 
 var npc_id: int = -1
 var personality: Personality = Personality.CALM

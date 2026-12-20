@@ -1,19 +1,23 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 5.0
-@export var sprint_speed: float = 12.0
-@export var jump_force: float = 10.0
-@export var gravity: float = 25.0
+@export var walk_speed: float = GameConstants.PLAYER_WALK_SPEED
+@export var sprint_speed: float = GameConstants.PLAYER_SPRINT_SPEED
+@export var jump_force: float = GameConstants.PLAYER_JUMP_FORCE
+@export var gravity: float = GameConstants.PLAYER_GRAVITY
 
 var left_hand: Node3D
 var right_hand: Node3D
 var left_ray: RayCast3D
 var right_ray: RayCast3D
-
-var carried_body: RigidBody3D = null
-var carried_joint: PinJoint3D = null
+var camera_pivot: Node3D
+var camera: Camera3D
+var carried_body: RigidBody3D
+var carried_joint: PinJoint3D
 var mobile_move: Vector2 = Vector2.ZERO
 var mobile_sprinting: bool = false
+var camera_yaw: float = 0.0
+var camera_pitch: float = GameConstants.CAMERA_PITCH_MIN
+
 var mobile_controls: MobileControlsManager
 var input_router: InputRouter
 
@@ -23,64 +27,86 @@ func _ready() -> void:
 	right_hand = get_node_or_null("RightHand") as Node3D
 	left_ray = get_node_or_null("LeftHand/RayCast3D") as RayCast3D
 	right_ray = get_node_or_null("RightHand/RayCast3D") as RayCast3D
-	if is_instance_valid(left_ray):
-		left_ray.enabled = true
-	if is_instance_valid(right_ray):
-		right_ray.enabled = true
+	for ray in [left_ray, right_ray]:
+		if is_instance_valid(ray):
+			ray.enabled = true
+	_create_camera()
+
 	input_router = get_node_or_null("/root/InputRouter") as InputRouter
 	if is_instance_valid(input_router):
 		input_router.register_player(self)
-		_connect_input_router(input_router)
+		input_router.move.connect(_on_move)
+		input_router.look.connect(_on_mobile_look)
+		input_router.jump.connect(_on_jump)
+		input_router.dash.connect(_on_dash)
+		input_router.grab_left.connect(_on_grab_left)
+		input_router.grab_right.connect(_on_grab_right)
+		input_router.drop_or_throw.connect(release_carry)
+		input_router.brace.connect(_on_brace)
 		mobile_controls = input_router.mobile_controls as MobileControlsManager
 
 
-func _connect_input_router(router: InputRouter) -> void:
-	router.move.connect(_on_mobile_move)
-	router.look.connect(_on_mobile_look)
-	router.jump.connect(_on_mobile_jump)
-	router.dash.connect(_on_mobile_dash)
-	router.grab_left.connect(_on_mobile_grab_left)
-	router.grab_right.connect(_on_mobile_grab_right)
-	router.drop_or_throw.connect(release_carry)
-	router.brace.connect(_on_mobile_brace)
+func _create_camera() -> void:
+	camera_pivot = Node3D.new()
+	camera_pivot.name = "CameraPivot"
+	camera_pivot.position = Vector3.UP * 1.7
+	add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.name = "FollowCamera"
+	camera.position = Vector3(0.0, 0.0, GameConstants.CAMERA_DISTANCE_DEFAULT)
+	camera.fov = 65.0
+	camera.current = true
+	camera_pivot.add_child(camera)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		camera_yaw = wrapf(
+			camera_yaw - event.relative.x * GameConstants.CAMERA_MOUSE_SENSITIVITY,
+			GameConstants.CAMERA_YAW_MIN,
+			GameConstants.CAMERA_YAW_MAX
+		)
+		camera_pitch = clampf(
+			camera_pitch - event.relative.y * GameConstants.CAMERA_MOUSE_SENSITIVITY,
+			GameConstants.CAMERA_PITCH_MIN,
+			GameConstants.CAMERA_PITCH_MAX
+		)
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = (
+			Input.MOUSE_MODE_CAPTURED
+			if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+			else Input.MOUSE_MODE_VISIBLE
+		)
 
 
 func _physics_process(delta: float) -> void:
 	var input_dir := mobile_move
-	if input_dir.length() > 1.0:
+	if input_dir.length_squared() > 1.0:
 		input_dir = input_dir.normalized()
 
 	if is_instance_valid(input_router) and not input_router.profile.is_touchscreen:
+		input_dir = Vector2(
+			Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+			Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+		)
+		if input_dir.length_squared() > 1.0:
+			input_dir = input_dir.normalized()
 		mobile_sprinting = Input.is_action_pressed("sprint")
 
 	var horizontal := Vector3(input_dir.x, 0.0, input_dir.y)
 	var speed := sprint_speed if mobile_sprinting else walk_speed
 	velocity.x = horizontal.x * speed
 	velocity.z = horizontal.z * speed
-
 	if not is_on_floor():
-		velocity.y -= gravity * delta
+		velocity.y -= gravity * maxf(delta, GameConstants.PHYSICS_MIN_DELTA)
 	else:
 		velocity.y = -0.1
-
 	move_and_slide()
+	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+
 	handle_grab(left_ray, left_hand, "grab_left")
 	handle_grab(right_ray, right_hand, "grab_right")
-
-	if carried_body:
-		carried_body.apply_central_force(
-			(
-				Vector3(
-					randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25)
-				)
-				* carried_body.mass
-			)
-		)
-	if is_instance_valid(mobile_controls):
-		mobile_controls.set_stamina_ratio(
-			clampf(1.0 - velocity.length() / sprint_speed, 0.0, 1.0),
-			mobile_sprinting or carried_body != null
-		)
+	_update_carry_feedback()
 
 
 func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:
@@ -90,12 +116,14 @@ func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:
 	if Input.is_action_just_pressed(action) and carried_body == null and ray.is_colliding():
 		var collider := ray.get_collider()
 		if collider is RigidBody3D:
-			carry_body(collider, hand)
-	elif Input.is_action_just_released(action) and carried_body:
+			carry_body(collider as RigidBody3D, hand)
+	elif Input.is_action_just_released(action) and is_instance_valid(carried_body):
 		release_carry()
 
 
 func carry_body(body: RigidBody3D, hand: Node3D) -> void:
+	if body == null:
+		return
 	body.freeze = true
 	carried_joint = PinJoint3D.new()
 	carried_joint.name = "CarryJoint"
@@ -104,53 +132,69 @@ func carry_body(body: RigidBody3D, hand: Node3D) -> void:
 	carried_body = body
 	if is_instance_valid(input_router):
 		input_router.set_mode("carrying")
-	if is_instance_valid(mobile_controls):
-		mobile_controls.set_control_mode(MobileControlsManager.ControlMode.CARRYING)
-		mobile_controls.set_stamina_ratio(0.65, true)
 
 
 func release_carry() -> void:
-	if carried_joint:
+	if is_instance_valid(carried_joint):
 		carried_joint.queue_free()
 	carried_joint = null
-	if carried_body:
+	if is_instance_valid(carried_body):
 		carried_body.freeze = false
-		carried_body = null
+	carried_body = null
 	if is_instance_valid(input_router):
 		input_router.set_mode("on_foot")
-	if is_instance_valid(mobile_controls):
-		mobile_controls.set_control_mode(MobileControlsManager.ControlMode.ON_FOOT)
-		mobile_controls.set_stamina_ratio(1.0, false)
 
 
-func _on_mobile_move(direction: Vector2) -> void:
-	mobile_move = direction
-	mobile_sprinting = direction.length() > 0.82
+func _update_carry_feedback() -> void:
+	if not is_instance_valid(mobile_controls):
+		return
+	var ratio := clampf(
+		1.0 - velocity.length() / maxf(sprint_speed, GameConstants.PHYSICS_MIN_DELTA),
+		0.0,
+		1.0
+	)
+	mobile_controls.set_stamina_ratio(ratio, mobile_sprinting or is_instance_valid(carried_body))
 
 
-func _on_mobile_look(_delta: Vector2) -> void:
-	pass
+func _on_move(direction: Vector2) -> void:
+	mobile_move = direction.limit_length(1.0)
+	mobile_sprinting = mobile_move.length() >= GameConstants.PLAYER_SPRINT_THRESHOLD
 
 
-func _on_mobile_jump() -> void:
+func _on_mobile_look(delta: Vector2) -> void:
+	camera_yaw = wrapf(
+		camera_yaw - delta.x * 0.003,
+		GameConstants.CAMERA_YAW_MIN,
+		GameConstants.CAMERA_YAW_MAX
+	)
+	camera_pitch = clampf(
+		camera_pitch - delta.y * 0.003,
+		GameConstants.CAMERA_PITCH_MIN,
+		GameConstants.CAMERA_PITCH_MAX
+	)
+
+
+func _on_jump() -> void:
 	if is_on_floor():
 		velocity.y = jump_force
 
 
-func _on_mobile_dash() -> void:
+func _on_dash() -> void:
 	mobile_sprinting = true
 
 
-func _on_mobile_grab_left() -> void:
+func _on_grab_left() -> void:
 	if carried_body == null:
 		handle_grab(left_ray, left_hand, "grab_left")
 
 
-func _on_mobile_grab_right() -> void:
+func _on_grab_right() -> void:
 	if carried_body == null:
 		handle_grab(right_ray, right_hand, "grab_right")
 
 
-func _on_mobile_brace() -> void:
-	if carried_body:
-		carried_body.apply_central_impulse(Vector3.UP * carried_body.mass * 2.0)
+func _on_brace() -> void:
+	if is_instance_valid(carried_body):
+		carried_body.apply_central_impulse(
+			Vector3.UP * clampf(carried_body.mass, GameConstants.CARGO_MASS_DEFAULT, GameConstants.CARGO_MASS_MAX) * 2.0
+		)

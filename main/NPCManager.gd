@@ -4,11 +4,11 @@ signal npc_spawned(npc_id: int)
 signal npc_despawned(npc_id: int)
 signal npc_state_changed(npc_id: int, state: int)
 
-@export var spawn_radius: float = 95.0
-@export var despawn_distance: float = 125.0
-@export var max_npcs: int = 38
-@export var initial_pool_size: int = 44
-@export var update_interval: float = 0.35
+@export var spawn_radius: float = GameConstants.NPC_SPAWN_RADIUS
+@export var despawn_distance: float = GameConstants.NPC_DESPAWN_DISTANCE
+@export var max_npcs: int = GameConstants.NPC_MAX_ACTIVE
+@export var initial_pool_size: int = clampi(GameConstants.NPC_INITIAL_POOL_SIZE, 1, GameConstants.NPC_POOL_MAX)
+@export var update_interval: float = GameConstants.NPC_UPDATE_INTERVAL
 
 var _player: Node3D
 var _active_npcs: Dictionary = {}
@@ -21,6 +21,8 @@ var _road_coordinates: Array[float] = []
 
 func _ready() -> void:
 	randomize()
+	max_npcs = clampi(max_npcs, 1, GameConstants.NPC_POOL_MAX)
+	initial_pool_size = clampi(initial_pool_size, max_npcs, GameConstants.NPC_POOL_MAX)
 	for coordinate in range(-140, 141, 48):
 		_road_coordinates.append(float(coordinate))
 	_collect_model_paths()
@@ -73,7 +75,7 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(vehicle_node):
 			continue
 		var vehicle_position: Vector3 = vehicle_node.global_position
-		var vehicle_speed := float(vehicle_node.get_meta("traffic_speed", 0.0))
+		var vehicle_speed := float(vehicle_node.get_meta(GameConstants.TRAFFIC_SPEED_KEY, 0.0))
 		if vehicle_position.distance_to(_player.global_position) < 18.0 and vehicle_speed >= 6.0:
 			for npc in _active_npcs.values():
 				var npc_controller := npc as NPCController
@@ -165,7 +167,8 @@ func _model_import_is_valid(model_path: String) -> bool:
 
 
 func _create_pool(pool_size: int) -> void:
-	for _index in range(pool_size):
+	var bounded_size := clampi(pool_size, 1, GameConstants.NPC_POOL_MAX)
+	for _index in range(bounded_size):
 		var npc := NPCController.new()
 		npc.name = "NPC_Pooled"
 		npc.process_mode = Node.PROCESS_MODE_DISABLED
@@ -284,6 +287,8 @@ func _random_sidewalk_position(origin: Vector3, radius: float) -> Vector3:
 
 
 func _nearest_road_coordinate(value: float) -> float:
+	if _road_coordinates.is_empty():
+		return 0.0
 	var nearest := _road_coordinates[0]
 	for coordinate in _road_coordinates:
 		if absf(coordinate - value) < absf(nearest - value):

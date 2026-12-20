@@ -33,6 +33,7 @@ func _ready() -> void:
 		input_router.configure()
 		input_router.register_mobile_controls(mobile_controls)
 		mobile_controls.apply_profile(input_router.profile)
+		input_router.mode_changed.connect(mobile_hud.set_control_mode)
 
 	var city_script := load("res://world/CityWorld.gd")
 	city_world = Node3D.new()
@@ -59,7 +60,7 @@ func _process(_delta: float) -> void:
 		_open_job_board()
 	if is_instance_valid(city_world):
 		var player_node := city_world.find_child("Player", true, false) as CharacterBody3D
-		if player_node:
+		if is_instance_valid(player_node):
 			district_label.text = _get_district_name(player_node.global_position)
 			if is_instance_valid(mobile_controls):
 				if city_world.has_method("get_context_prompt"):
