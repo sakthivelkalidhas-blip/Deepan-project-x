@@ -15,6 +15,9 @@ func build() -> void:
 	_create_waterfront()
 	_create_park()
 	_create_transit()
+	var graphics := get_node_or_null("/root/GraphicsManager")
+	if is_instance_valid(graphics) and graphics.has_signal("graphics_changed"):
+		graphics.graphics_changed.connect(_apply_graphics_preset)
 
 
 func _create_environment() -> void:
@@ -44,6 +47,31 @@ func _create_environment() -> void:
 	sun.directional_shadow_max_distance = 120.0
 	sun.directional_shadow_fade_start = 0.8
 	city.add_child(sun)
+
+
+func _apply_graphics_preset(preset: String) -> void:
+	var sun := city.find_child("*", true, false) as DirectionalLight3D
+	for child in city.get_children():
+		if child is DirectionalLight3D:
+			sun = child as DirectionalLight3D
+			break
+	if is_instance_valid(sun):
+		match preset:
+			"Smooth":
+				sun.shadow_enabled = false
+				sun.directional_shadow_max_distance = 72.0
+			"Standard":
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 120.0
+			"High", "Ultra":
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = (
+					DirectionalLight3D.SHADOW_ORTHOGONAL
+					if preset == "High"
+					else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				)
+				sun.directional_shadow_max_distance = 180.0 if preset == "High" else 220.0
 
 
 func _create_ground() -> void:

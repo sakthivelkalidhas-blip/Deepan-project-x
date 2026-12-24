@@ -35,5 +35,11 @@ func build() -> void:
 					1.8 + float((index / 5) % 3) * 0.35
 				)
 				building.rotation.y = deg_to_rad(float(index % 4) * 90.0)
+				building.visible = true
+				building.visibility_range_begin = 0.0
+				building.visibility_range_end = 190.0
+				building.visibility_range_begin_margin = 12.0
+				building.visibility_range_end_margin = 18.0
+				building.visibility_range_fade_mode = Node3D.VISIBILITY_RANGE_FADE_SELF
 				city.add_child(building)
 			index += 1

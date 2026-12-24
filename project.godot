@@ -10,6 +10,7 @@ GameManager="*res://core/GameManager.gd"
 MissionManager="*res://jobs_and_missions/MissionManager.gd"
 NPCManager="*res://main/NPCManager.gd"
 InputRouter="*res://core/InputRouter.gd"
+GraphicsManager="*res://core/GraphicsManager.gd"
 
 [display]
 
@@ -27,6 +28,14 @@ interact={
 open_job_board={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":74)]
+}
+open_map={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":77)]
+}
+clear_waypoint={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":67)]
 }
 
 move_left={

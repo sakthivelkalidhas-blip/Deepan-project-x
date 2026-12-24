@@ -6,7 +6,23 @@ var _cash_label: Label
 var _reputation_label: Label
 var _job_label: Label
 var _top_buttons: Control
-var control_mode: String = "on_foot"
+var _district_banner: PanelContainer
+var _district_label: Label
+var _distance_label: Label
+var _map_overlay: Control
+var _map_canvas: Control
+var _map_texture: ImageTexture
+var _radar_update: float = 0.0
+var _district_timer: float = 0.0
+var _district_name: String = ""
+var _waypoint: Vector3 = Vector3(INF, 0.0, INF)
+var _waypoint_world: Vector3 = Vector3(INF, 0.0, INF)
+var _map_zoom: float = 1.0
+var _map_pan: Vector2 = Vector2.ZERO
+var _map_dragging: bool = false
+var _map_last_mouse: Vector2 = Vector2.ZERO
+var _rotate_radar: bool = true
+control_mode: String = "on_foot"
 
 
 func _ready() -> void:
@@ -14,6 +30,8 @@ func _ready() -> void:
 	_build_radar()
 	_build_status()
 	_build_top_icons()
+	_build_district_banner()
+	_build_full_map()
 	GameManager.cash_changed.connect(_refresh_status)
 	GameManager.reputation_changed.connect(_refresh_status)
 	MissionManager.mission_started.connect(_on_mission_started)
@@ -35,7 +53,13 @@ func set_control_mode(mode: String) -> void:
 		_job_label.modulate.a = 0.78 if mode == "driving" else 0.94
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_radar_update -= delta
+	if _radar_update <= 0.0:
+		_radar_update = 0.12
+		if is_instance_valid(_radar):
+			_radar.queue_redraw()
+	_update_district_banner(delta)
 	if is_instance_valid(_job_label):
 		if MissionManager.current_mission:
 			var stage := MissionManager.get_current_stage()
@@ -47,8 +71,14 @@ func _process(_delta: float) -> void:
 			_job_label.visible = true
 		else:
 			_job_label.visible = false
-	if is_instance_valid(_radar):
-		_radar.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		if event.is_action_pressed("open_map"):
+			_toggle_full_map()
+		elif event.is_action_pressed("clear_waypoint"):
+			clear_waypoint()
 
 
 func _build_radar() -> void:
@@ -56,39 +86,79 @@ func _build_radar() -> void:
 	_radar.name = "Radar"
 	_radar.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_radar.position = Vector2(24.0, 24.0)
-	_radar.size = Vector2(112.0, 112.0)
-	_radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radar.size = Vector2(132.0, 132.0)
+	_radar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_radar.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_toggle_full_map()
+	)
 	_radar.draw.connect(_draw_radar)
 	add_child(_radar)
 
 
 func _draw_radar() -> void:
 	var center := _radar.size * 0.5
-	_radar.draw_circle(center, 56.0, Color(0.08, 0.12, 0.16, 0.46))
-	_radar.draw_arc(center, 54.0, 0.0, TAU, 48, Color(0.82, 0.94, 1.0, 0.48), 2.0)
-	_radar.draw_circle(center, 4.0, Color(0.92, 0.98, 1.0, 0.92))
+	var radius := 58.0
+	_radar.draw_circle(center, radius + 8.0, Color(0.02, 0.06, 0.09, 0.36))
+	_radar.draw_circle(center, radius, Color(0.10, 0.16, 0.20, 0.86))
+	_radar.draw_arc(center, radius - 2.0, 0.0, TAU, 48, Color(0.82, 0.94, 1.0, 0.58), 2.0)
 
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if not is_instance_valid(player):
+		_radar.draw_circle(center, 4.0, Color(1.0, 1.0, 1.0, 0.92))
 		return
+
+	var yaw := player.rotation.y
+	for coordinate in [-96.0, -48.0, 0.0, 48.0, 96.0]:
+		var world_offset := Vector2(coordinate, 0.0)
+		var point := _radar_world_to_point(player, center, radius - 10.0, Vector3(world_offset.x, 0.0, 0.0))
+		if point.distance_to(center) < radius - 8.0:
+			_radar.draw_line(center, point, Color(0.70, 0.82, 0.88, 0.10), 1.0)
+
+	var heading := Vector2(sin(yaw), cos(yaw)).normalized() * 8.0
+	var points := PackedVector2Array([
+		center + heading * 0.9,
+		center + Vector2(-heading.y, heading.x) * 4.0,
+		center - heading * 0.55,
+	])
+	_radar.draw_colored_polygon(points, Color(0.96, 0.98, 1.0, 0.96))
+
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if not is_instance_valid(npc):
 			continue
-		var offset: Vector3 = npc.global_position - player.global_position
-		if absf(offset.x) > 110.0 or absf(offset.z) > 110.0:
-			continue
-		var point := center + Vector2(offset.x, offset.z).normalized() * minf(
-			46.0,
-			Vector2(offset.x, offset.z).length() * 0.42
+		var point := _radar_world_to_point(player, center, radius - 10.0, npc.global_position)
+		if point.distance_to(center) <= radius - 5.0:
+			_radar.draw_circle(point, 2.2, Color(0.96, 0.82, 0.36, 0.82))
+
+	if not is_inf(_waypoint.x):
+		var point := _radar_world_to_point(player, center, radius - 10.0, _waypoint)
+		if point.distance_to(center) <= radius - 5.0:
+			_radar.draw_circle(point, 5.0, Color(0.20, 0.72, 1.0, 0.30))
+			_radar.draw_circle(point, 3.0, Color(1.0, 0.78, 0.18, 0.98))
+
+
+func _radar_world_to_point(player: Node3D, center: Vector2, range_radius: float, world_position: Vector3) -> Vector2:
+	var offset := Vector2(world_position.x - player.global_position.x, world_position.z - player.global_position.z)
+	var length_limit := 110.0
+	if offset.length() > length_limit:
+		offset = offset.normalized() * length_limit
+	offset *= range_radius / length_limit
+	if _rotate_radar:
+		var heading_yaw := player.rotation.y
+		var cos_yaw := cos(heading_yaw)
+		var sin_yaw := sin(heading_yaw)
+		offset = Vector2(
+			offset.x * cos_yaw - offset.y * sin_yaw,
+			offset.x * sin_yaw + offset.y * cos_yaw
 		)
-		_radar.draw_circle(point, 2.5, Color(0.96, 0.82, 0.36, 0.82))
+	return center + offset
 
 
 func _build_status() -> void:
 	var status := VBoxContainer.new()
 	status.name = "CompactStatus"
 	status.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	status.position = Vector2(148.0, 24.0)
+	status.position = Vector2(168.0, 24.0)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var cash_panel := _status_chip()
@@ -104,9 +174,14 @@ func _build_status() -> void:
 	_job_label = Label.new()
 	_job_label.name = "ActiveJob"
 	_job_label.visible = false
-	_job_label.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0, 0.94))
+	_job_label.add_theme_font_size_override("font_size", 16)
+	_job_label.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0, 0.96))
 	status.add_child(_job_label)
 
+	_distance_label = Label.new()
+	_distance_label.name = "WaypointDistance"
+	_distance_label.visible = false
+	status.add_child(_distance_label)
 	add_child(status)
 
 
@@ -131,40 +206,215 @@ func _build_top_icons() -> void:
 	_top_buttons.position = Vector2(-166.0, 24.0)
 	_top_buttons.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_top_buttons)
+	_add_icon_button("phone_jobs", "JOB", _open_job_board)
+	_add_icon_button("map", "MAP", _toggle_full_map)
+	_add_icon_button("pause", "II", _toggle_pause)
 
-	_add_icon_button("phone_jobs", _open_job_board)
-	_add_icon_button("missions", _toggle_mission_complete)
-	_add_icon_button("pause", _toggle_pause)
 
-
-func _add_icon_button(_name: String, callback: Callable) -> void:
+func _add_icon_button(_name: String, text: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.name = _name
-	button.custom_minimum_size = Vector2(42.0, 42.0)
-	button.text = ""
+	button.custom_minimum_size = Vector2(48.0, 48.0)
+	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	var style_normal := StyleBoxFlat.new()
-	style_normal.bg_color = Color(0.16, 0.22, 0.28, 0.38)
+	style_normal.bg_color = Color(0.16, 0.22, 0.28, 0.72)
 	style_normal.border_width_left = 1
 	style_normal.border_width_top = 1
 	style_normal.border_width_right = 1
 	style_normal.border_width_bottom = 1
 	style_normal.border_color = Color(0.82, 0.94, 1.0, 0.34)
-	style_normal.corner_radius_top_left = 999
-	style_normal.corner_radius_top_right = 999
-	style_normal.corner_radius_bottom_left = 999
-	style_normal.corner_radius_bottom_right = 999
-	style_normal.shadow_size = 6
-	style_normal.shadow_color = Color(0.0, 0.0, 0.0, 0.18)
+	style_normal.corner_radius_top_left = 10
+	style_normal.corner_radius_top_right = 10
+	style_normal.corner_radius_bottom_left = 10
+	style_normal.corner_radius_bottom_right = 10
 	button.add_theme_stylebox_override("normal", style_normal)
-	var style_hover := style_normal.duplicate()
-	style_hover.bg_color = Color(0.28, 0.38, 0.48, 0.68)
-	button.add_theme_stylebox_override("hover", style_hover)
-	button.modulate.a = 0.25
-	button.mouse_entered.connect(func() -> void: button.modulate.a = 0.78)
-	button.mouse_exited.connect(func() -> void: button.modulate.a = 0.25)
 	_top_buttons.add_child(button)
+
+
+func _build_district_banner() -> void:
+	_district_banner = PanelContainer.new()
+	_district_banner.name = "DistrictBanner"
+	_district_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_district_banner.position = Vector2(0.0, 18.0)
+	_district_banner.visible = false
+	_district_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.08, 0.11, 0.82)
+	style.corner_radius_top_left = 8
+	style.corner_radius_top_right = 8
+	style.corner_radius_bottom_left = 8
+	style.corner_radius_bottom_right = 8
+	_district_banner.add_theme_stylebox_override("panel", style)
+	_district_label = Label.new()
+	_district_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_district_label.add_theme_font_size_override("font_size", 22)
+	_district_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+	_district_banner.add_child(_district_label)
+	add_child(_district_banner)
+
+
+func _update_district_banner(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if not is_instance_valid(player):
+		return
+	var next_name := _get_district_name(player.global_position)
+	if next_name != _district_name:
+		_district_name = next_name
+		_district_label.text = _district_name
+		_district_banner.visible = true
+		_district_timer = 3.0
+	if _district_timer > 0.0:
+		_district_timer -= delta
+		_district_banner.modulate.a = clampf(_district_timer, 0.0, 1.0)
+		if _district_timer <= 0.0:
+			_district_banner.visible = false
+
+	if not is_inf(_waypoint.x) and is_instance_valid(_distance_label):
+		var distance := player.global_position.distance_to(_waypoint)
+		_distance_label.text = "Waypoint  %dm" % int(distance)
+		_distance_label.visible = true
+	elif is_instance_valid(_distance_label):
+		_distance_label.visible = false
+
+
+func _get_district_name(position: Vector3) -> String:
+	if position.x > 105.0:
+		return "HARBOR POINT"
+	if position.x < -60.0 and position.z < -60.0:
+		return "OLD QUARTER"
+	if position.x > 60.0 and position.z < -60.0:
+		return "CREATIVE DISTRICT"
+	if absf(position.x) < 55.0 and absf(position.z) < 55.0:
+		return "DOWNTOWN"
+	if position.z > 60.0:
+		return "CENTRAL PARK"
+	return "METRO DISTRICT"
+
+
+func _build_full_map() -> void:
+	_create_map_texture()
+	_map_overlay = Control.new()
+	_map_overlay.name = "FullMap"
+	_map_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_overlay.visible = false
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.04, 0.06, 0.82)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_overlay.add_child(dim)
+	_map_canvas = Control.new()
+	_map_canvas.name = "MapCanvas"
+	_map_canvas.set_anchors_preset(Control.PRESET_CENTER)
+	_map_canvas.position = Vector2(-260.0, -260.0)
+	_map_canvas.size = Vector2(520.0, 520.0)
+	_map_canvas.draw.connect(_draw_full_map)
+	_map_canvas.gui_input.connect(_on_map_input)
+	_map_overlay.add_child(_map_canvas)
+
+	var clear_button := Button.new()
+	clear_button.text = "CLEAR WAYPOINT"
+	clear_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	clear_button.position = Vector2(-220.0, -74.0)
+	clear_button.size = Vector2(180.0, 44.0)
+	clear_button.pressed.connect(clear_waypoint)
+	_map_overlay.add_child(clear_button)
+
+	var close_button := Button.new()
+	close_button.text = "CLOSE"
+	close_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close_button.position = Vector2(-120.0, 24.0)
+	close_button.size = Vector2(96.0, 44.0)
+	close_button.pressed.connect(_toggle_full_map)
+	_map_overlay.add_child(close_button)
+	add_child(_map_overlay)
+
+
+func _create_map_texture() -> void:
+	var image := Image.create(512, 512, false, Image.FORMAT_RGB8)
+	image.fill(Color(0.12, 0.18, 0.20))
+	for x in range(0, 512, 32):
+		for y in range(0, 512, 32):
+			var block := Rect2i(x + 4, y + 4, 24, 24)
+			image.fill_rect(block, Color(0.18, 0.25, 0.27))
+	for road in range(0, 512, 72):
+		image.fill_rect(Rect2i(road - 6, 0, 12, 512), Color(0.09, 0.11, 0.13))
+		image.fill_rect(Rect2i(0, road - 6, 512, 12), Color(0.09, 0.11, 0.13))
+	image.fill_rect(Rect2i(410, 0, 102, 512), Color(0.08, 0.34, 0.50))
+	image.fill_rect(Rect2i(20, 20, 100, 100), Color(0.18, 0.42, 0.24))
+	_map_texture = ImageTexture.create_from_image(image)
+
+
+func _draw_full_map() -> void:
+	var size := _map_canvas.size
+	_map_canvas.draw_texture_rect(_map_texture, Rect2(Vector2.ZERO, size), false)
+	var scale := size.x / 340.0 * _map_zoom
+	var center := size * 0.5 + _map_pan
+	for road_name in [
+		{"name": "DOWNTOWN", "pos": Vector2(0.0, 0.0)},
+		{"name": "CENTRAL PARK", "pos": Vector2(-96.0, 96.0)},
+		{"name": "HARBOR", "pos": Vector2(154.0, 0.0)},
+		{"name": "OLD QUARTER", "pos": Vector2(-96.0, -96.0)},
+	]:
+		var point := center + road_name.pos * scale
+		_map_canvas.draw_circle(point, 5.0, Color(0.82, 0.94, 1.0, 0.9))
+		_map_canvas.draw_string(ThemeDB.fallback_font, point + Vector2(8.0, 4.0), str(road_name.name), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
+
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if is_instance_valid(player):
+		var point := center + Vector2(player.global_position.x, player.global_position.z) * scale
+		_map_canvas.draw_circle(point, 8.0, Color(1.0, 1.0, 1.0, 0.95))
+
+	if not is_inf(_waypoint.x):
+		var point := center + Vector2(_waypoint.x, _waypoint.z) * scale
+		_map_canvas.draw_circle(point, 10.0, Color(1.0, 0.78, 0.18, 0.35))
+		_map_canvas.draw_circle(point, 6.0, Color(1.0, 0.78, 0.18, 1.0))
+
+
+func _on_map_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_map_dragging = true
+			_map_last_mouse = event.position
+			var size := _map_canvas.size
+			var scale := size.x / 340.0 * _map_zoom
+			var center := size * 0.5 + _map_pan
+			var world := (event.position - center) / scale
+			_waypoint = Vector3(clampf(world.x, -170.0, 170.0), 0.0, clampf(world.y, -170.0, 170.0))
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_map_dragging = false
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_map_zoom = clampf(_map_zoom * 1.15, 0.75, 2.5)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_map_zoom = clampf(_map_zoom / 1.15, 0.75, 2.5)
+	elif event is InputEventMouseMotion and _map_dragging:
+		_map_pan += event.position - _map_last_mouse
+		_map_last_mouse = event.position
+	if is_instance_valid(_map_canvas):
+		_map_canvas.queue_redraw()
+
+
+func _toggle_full_map() -> void:
+	if not is_instance_valid(_map_overlay):
+		return
+	_map_overlay.visible = not _map_overlay.visible
+	if _map_overlay.visible:
+		_map_canvas.queue_redraw()
+
+
+func clear_waypoint() -> void:
+	_waypoint = Vector3(INF, 0.0, INF)
+	if is_instance_valid(_map_canvas):
+		_map_canvas.queue_redraw()
+
+
+func set_waypoint(position: Vector3) -> void:
+	_waypoint = position
+	_waypoint_world = position
+	if is_instance_valid(_map_canvas):
+		_map_canvas.queue_redraw()
 
 
 func _refresh_status(_value: int = 0) -> void:
