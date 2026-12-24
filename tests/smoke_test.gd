@@ -19,6 +19,12 @@ func _initialize() -> void:
 		push_error("Smoke check: main scene could not be instantiated")
 		quit(1)
 		return
+	var main_script: Script = main_scene.get_script()
+	if main_script == null:
+		push_error("Smoke check: main scene script could not be compiled")
+		main_scene.free()
+		quit(1)
+		return
 
 	root.add_child(main_scene)
 	print("Godot smoke check passed: " + main_scene_path)

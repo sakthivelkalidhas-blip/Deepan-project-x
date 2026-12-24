@@ -29,6 +29,12 @@ Run the main scene headlessly for 300 frames:
 xvfb-run -a godot --headless --path . --quit-after 300
 ```
 
+Run the gameplay test:
+
+```bash
+xvfb-run -a godot --headless --path . --script res://tests/gameplay_test.gd
+```
+
 Export builds with the Godot export CLI. Add an export preset in the editor first, then:
 
 ```bash

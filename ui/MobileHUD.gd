@@ -22,7 +22,7 @@ var _map_pan: Vector2 = Vector2.ZERO
 var _map_dragging: bool = false
 var _map_last_mouse: Vector2 = Vector2.ZERO
 var _rotate_radar: bool = true
-control_mode: String = "on_foot"
+var control_mode: String = "on_foot"
 
 
 func _ready() -> void:
@@ -358,17 +358,17 @@ func _draw_full_map() -> void:
 		{"name": "HARBOR", "pos": Vector2(154.0, 0.0)},
 		{"name": "OLD QUARTER", "pos": Vector2(-96.0, -96.0)},
 	]:
-		var point := center + road_name.pos * scale
+		var point: Vector2 = center + road_name.pos * scale
 		_map_canvas.draw_circle(point, 5.0, Color(0.82, 0.94, 1.0, 0.9))
 		_map_canvas.draw_string(ThemeDB.fallback_font, point + Vector2(8.0, 4.0), str(road_name.name), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
 
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if is_instance_valid(player):
-		var point := center + Vector2(player.global_position.x, player.global_position.z) * scale
+		var point: Vector2 = center + Vector2(player.global_position.x, player.global_position.z) * scale
 		_map_canvas.draw_circle(point, 8.0, Color(1.0, 1.0, 1.0, 0.95))
 
 	if not is_inf(_waypoint.x):
-		var point := center + Vector2(_waypoint.x, _waypoint.z) * scale
+		var point: Vector2 = center + Vector2(_waypoint.x, _waypoint.z) * scale
 		_map_canvas.draw_circle(point, 10.0, Color(1.0, 0.78, 0.18, 0.35))
 		_map_canvas.draw_circle(point, 6.0, Color(1.0, 0.78, 0.18, 1.0))
 
@@ -381,7 +381,7 @@ func _on_map_input(event: InputEvent) -> void:
 			var size := _map_canvas.size
 			var scale := size.x / 340.0 * _map_zoom
 			var center := size * 0.5 + _map_pan
-			var world := (event.position - center) / scale
+			var world: Vector2 = (event.position - center) / scale
 			_waypoint = Vector3(clampf(world.x, -170.0, 170.0), 0.0, clampf(world.y, -170.0, 170.0))
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_map_dragging = false

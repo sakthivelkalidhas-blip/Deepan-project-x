@@ -35,6 +35,11 @@ func add_reputation(amount: int) -> void:
 	reputation_changed.emit(reputation)
 
 
+func set_reputation(amount: int) -> void:
+	reputation = maxi(amount, 0)
+	reputation_changed.emit(reputation)
+
+
 func get_reputation() -> int:
 	return reputation
 

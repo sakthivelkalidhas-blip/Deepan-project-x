@@ -33,7 +33,8 @@ func start_mission(job: Job) -> void:
 	time_remaining = get_stage_time_limit()
 	GameManager.set_mission_progress(0)
 	mission_started.emit(job)
-	timer.start()
+	if is_instance_valid(timer) and timer.is_inside_tree():
+		timer.start()
 
 
 func advance_stage() -> void:
@@ -72,7 +73,8 @@ func complete_mission() -> void:
 	if current_mission == null:
 		return
 	var completed_job := current_mission
-	timer.stop()
+	if is_instance_valid(timer):
+		timer.stop()
 	GameManager.add_cash(completed_job.reward_cash)
 	GameManager.add_reputation(completed_job.difficulty * 5)
 	GameManager.set_active_job(completed_job.job_name)
@@ -84,7 +86,8 @@ func complete_mission() -> void:
 
 
 func fail_mission() -> void:
-	timer.stop()
+	if is_instance_valid(timer):
+		timer.stop()
 	current_mission = null
 	stage_index = 0
 	progress = 0

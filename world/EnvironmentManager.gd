@@ -15,7 +15,7 @@ func build() -> void:
 	_create_waterfront()
 	_create_park()
 	_create_transit()
-	var graphics := get_node_or_null("/root/GraphicsManager")
+	var graphics: GraphicsManager = city.get_node_or_null("/root/GraphicsManager") as GraphicsManager
 	if is_instance_valid(graphics) and graphics.has_signal("graphics_changed"):
 		graphics.graphics_changed.connect(_apply_graphics_preset)
 
