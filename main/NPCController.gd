@@ -2,9 +2,9 @@ extends CharacterBody3D
 
 class_name NPCController
 
-signal npc_state_changed(npc: NPCController, new_state: NPCController.State)
-signal npc_fallen(npc: NPCController)
-signal npc_audio_hook(npc: NPCController, hook_name: String)
+signal npc_state_changed(npc: Node, new_state: int)
+signal npc_fallen(npc: Node)
+signal npc_audio_hook(npc: Node, hook_name: String)
 
 enum State {
 	WANDERING,
@@ -67,7 +67,7 @@ func _ready() -> void:
 func configure(config: Dictionary) -> void:
 	npc_id = int(config.get("npc_id", npc_id))
 	name = "NPC_%03d" % npc_id
-	personality = int(config.get("personality", Personality.CALM))
+	personality = Personality.values()[clampi(int(config.get("personality", Personality.CALM)), 0, Personality.size() - 1)]
 	walk_speed = float(config.get("walk_speed", randf_range(1.2, 2.4)))
 
 	apply_appearance(config.get("model_path", ""), config.get("scale", 1.0))
