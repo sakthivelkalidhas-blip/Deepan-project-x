@@ -76,6 +76,7 @@ func configure(config: Dictionary) -> void:
 	_offered_job_name = str(config.get("job_name", ""))
 	_update_interaction_indicator()
 	set_state(State.WANDERING)
+	_set_walking_animation("walk")
 
 
 func apply_appearance(model_path: String, model_scale: float) -> void:

@@ -24,7 +24,7 @@ func _initialize() -> void:
 	game_manager.job_database = JobDatabase.new()
 
 	var job_database := JobDatabase.new()
-	var locked_job := job_database.get_job("Heavy Cargo Delivery")
+	var locked_job := job_database.get_job("High-Risk Construction")
 	if locked_job == null:
 		push_error("Gameplay check: expected job is missing")
 		quit(1)
@@ -44,6 +44,11 @@ func _initialize() -> void:
 	mission_manager.update_progress(100)
 	if mission_manager.stage_index != 1:
 		push_error("Gameplay check: first mission stage did not advance")
+		quit(1)
+		return
+	mission_manager.update_progress(100)
+	if mission_manager.stage_index != 2:
+		push_error("Gameplay check: second mission stage did not advance")
 		quit(1)
 		return
 	mission_manager.update_progress(100)
