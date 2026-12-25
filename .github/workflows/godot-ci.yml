@@ -48,14 +48,29 @@ jobs:
       - name: Prepare character glTF assets
         run: bash tools/prepare_assets.sh
 
+      - name: Audit character skeletons and animation tracks
+        run: python3 tools/audit_character_glb.py
+
       - name: Import project
         run: godot --headless --path . --import
+
+      - name: Configure mobile texture import budgets
+        run: python3 tools/configure_mobile_texture_imports.py
+
+      - name: Re-import compressed mobile textures
+        run: godot --headless --path . --import
+
+      - name: Audit texture and memory budget
+        run: python3 tools/audit_texture_budget.py
 
       - name: Smoke test
         run: xvfb-run -a godot --headless --path . --script res://tests/smoke_test.gd
 
       - name: Gameplay test
         run: xvfb-run -a godot --headless --path . --script res://tests/gameplay_test.gd
+
+      - name: NPC behavior test
+        run: xvfb-run -a godot --headless --path . --script res://tests/npc_behavior_test.gd
 
       - name: Headless startup
         run: xvfb-run -a godot --headless --path . --quit-after 300

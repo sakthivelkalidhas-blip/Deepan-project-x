@@ -346,8 +346,9 @@ func _update_recovery(delta: float) -> void:
 		Vector3(target.origin.x, maxf(target.origin.y, 0.95), target.origin.z),
 		delta * 5.0
 	)
-	rotation.z = sin(_recovery_elapsed * 18.0) * 0.12 * (1.0 - _recovery_elapsed / recovery_duration)
-	if _recovery_elapsed >= recovery_duration:
+	var safe_recovery_duration := maxf(recovery_duration, 0.1)
+	rotation.z = sin(_recovery_elapsed * 18.0) * 0.12 * (1.0 - _recovery_elapsed / safe_recovery_duration)
+	if _recovery_elapsed >= safe_recovery_duration:
 		_recover_character()
 
 
@@ -578,18 +579,32 @@ func _set_walking_animation(animation_hint: String) -> void:
 	var animation_player := _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if not is_instance_valid(animation_player):
 		return
+	var keywords: Array[String] = []
+	match animation_hint.to_lower():
+		"idle":
+			keywords = ["idle", "stand", "breath"]
+		"walk":
+			keywords = ["walk", "locomotion", "move"]
+		"run":
+			keywords = ["run", "sprint", "jog"]
+		else:
+			keywords = [animation_hint.to_lower()]
 	var target_name := ""
 	for animation_name in animation_player.get_animation_list():
-		var lower_name := animation_name.to_lower()
-		if lower_name.contains(animation_hint):
-			target_name = animation_name
+		var normalized := animation_name.to_lower().replace(" ", "_")
+		for keyword in keywords:
+			if normalized.contains(keyword):
+				target_name = animation_name
+				break
+		if not target_name.is_empty():
 			break
-	if target_name.is_empty() and animation_player.get_animation_list().size() > 0:
-		target_name = animation_player.get_animation_list()[0]
-	if not target_name.is_empty():
-		var animation := animation_player.get_animation(target_name)
-		if animation:
-			animation.loop_mode = Animation.LOOP_LINEAR
-		if not animation_player.is_playing() or animation_player.current_animation != target_name:
-			animation_player.play(target_name)
-			animation_player.seek(0.0, true)
+	# Do not silently play the first clip when the requested state is missing:
+	# that can make every NPC state look like the same animation.
+	if target_name.is_empty():
+		return
+	var animation := animation_player.get_animation(target_name)
+	if animation:
+		animation.loop_mode = Animation.LOOP_LINEAR
+	if not animation_player.is_playing() or animation_player.current_animation != target_name:
+		animation_player.play(target_name)
+		animation_player.seek(0.0, true)

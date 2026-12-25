@@ -171,19 +171,45 @@ func _cache_player_animation_player() -> void:
 func _update_player_animation(horizontal: Vector3) -> void:
 	if not is_instance_valid(_player_animation_player):
 		return
-	var target_name := "Idle"
-	if horizontal.length_squared() > 0.01:
-		target_name = "Walk_Carry" if is_instance_valid(carried_body) else "Walk"
-	for animation_name in _player_animation_player.get_animation_list():
-		if animation_name.ends_with("|" + target_name) or animation_name == target_name:
-			target_name = animation_name
-			break
+	var moving := horizontal.length_squared() > 0.01
+	var carrying := is_instance_valid(carried_body)
+	var hint := "idle"
+	if moving:
+		hint = "walk_carry" if carrying else ("run" if mobile_sprinting else "walk")
+	var target_name := _resolve_player_animation(hint)
+	if target_name.is_empty() and moving and carrying:
+		target_name = _resolve_player_animation("walk")
+	if target_name.is_empty() and moving and mobile_sprinting:
+		target_name = _resolve_player_animation("walk")
+	if target_name.is_empty():
+		return
 	if target_name != _player_current_animation or not _player_animation_player.is_playing():
 		var animation := _player_animation_player.get_animation(target_name)
-		if animation and (target_name.to_lower().contains("walk") or target_name.to_lower().contains("run")):
+		if animation:
 			animation.loop_mode = Animation.LOOP_LINEAR
 		_player_animation_player.play(target_name)
 		_player_current_animation = target_name
+
+
+func _resolve_player_animation(hint: String) -> String:
+	if not is_instance_valid(_player_animation_player):
+		return ""
+	var keywords: Array[String] = []
+	match hint:
+		"idle":
+			keywords = ["idle", "stand", "breath"]
+		"walk_carry":
+			keywords = ["walk_carry", "carry_walk", "carry", "walk"]
+		"run":
+			keywords = ["run", "sprint", "jog"]
+		"walk":
+			keywords = ["walk", "locomotion", "move"]
+	for animation_name in _player_animation_player.get_animation_list():
+		var normalized := animation_name.to_lower().replace(" ", "_")
+		for keyword in keywords:
+			if normalized.contains(keyword):
+				return animation_name
+	return ""
 
 
 func handle_grab(ray: RayCast3D, hand: Node3D, action: String) -> void:
