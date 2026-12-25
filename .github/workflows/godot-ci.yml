@@ -8,8 +8,12 @@ jobs:
   test-and-export:
     runs-on: ubuntu-latest
     steps:
+      # Fetch the branch ref instead of the event SHA. This avoids a checkout
+      # failure when GitHub's event SHA cannot be resolved by the runner.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
           lfs: true
 
       - name: Install Godot and runtime dependencies
