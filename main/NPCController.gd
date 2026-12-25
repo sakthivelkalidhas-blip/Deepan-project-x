@@ -418,8 +418,8 @@ func _move_towards(target: Vector3, speed: float) -> void:
 	_apply_gravity(get_physics_process_delta_time())
 	_face_direction(direction)
 	move_and_slide()
-	for index in get_slide_collision_count():
-		var collision := get_slide_collision(index)
+	for index in range(get_slide_collision_count()):
+		var collision: KinematicCollision3D = get_slide_collision(index)
 		if collision and collision.get_collider() and collision.get_normal().dot(Vector3.UP) < 0.5:
 			_request_new_waypoint()
 			break

@@ -199,7 +199,7 @@ func _spawn_npc() -> void:
 		return
 
 	var position: Vector3 = _random_sidewalk_position(_player.global_position, spawn_radius)
-	var personality_values := NPCController.Personality.values()
+	var personality_values: Array = NPCController.Personality.values()
 	var personality: int = int(personality_values[randi() % personality_values.size()])
 	var model_path := ""
 	if not _model_paths.is_empty():
