@@ -3,6 +3,7 @@ extends Node3D
 var bootstrap: CityBootstrap
 var environment_manager: EnvironmentManager
 var chunk_manager: ChunkManager
+var rural_world_manager: RuralWorldManager
 var vehicle_manager: VehicleManager
 var player: CharacterBody3D
 var input_router: InputRouter
@@ -14,10 +15,12 @@ func _ready() -> void:
 	bootstrap = CityBootstrap.new(self)
 	environment_manager = EnvironmentManager.new(self)
 	chunk_manager = ChunkManager.new(self)
+	rural_world_manager = RuralWorldManager.new(self)
 	vehicle_manager = VehicleManager.new(self)
 
 	environment_manager.build()
 	chunk_manager.build()
+	rural_world_manager.build()
 	vehicle_manager.build()
 	player = bootstrap.create_player()
 
