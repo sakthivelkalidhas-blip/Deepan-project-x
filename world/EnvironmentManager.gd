@@ -17,11 +17,14 @@ func build() -> void:
 	_create_transit()
 	var graphics: GraphicsManager = city.get_node_or_null("/root/GraphicsManager") as GraphicsManager
 	if is_instance_valid(graphics) and graphics.has_signal("graphics_changed"):
-		graphics.graphics_changed.connect(_apply_graphics_preset)
+		if not graphics.graphics_changed.is_connected(_apply_graphics_preset):
+			graphics.graphics_changed.connect(_apply_graphics_preset)
+		_apply_graphics_preset(graphics.preset)
 
 
 func _create_environment() -> void:
 	var world_environment := WorldEnvironment.new()
+	world_environment.add_to_group("graphics_environment")
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.34, 0.68, 0.92)
@@ -40,6 +43,7 @@ func _create_environment() -> void:
 	city.add_child(world_environment)
 
 	var sun := DirectionalLight3D.new()
+	sun.add_to_group("graphics_sun")
 	sun.rotation_degrees = Vector3(-42.0, -38.0, 0.0)
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
@@ -58,21 +62,17 @@ func _apply_graphics_preset(preset: String) -> void:
 	if not is_instance_valid(sun):
 		return
 	match preset:
-		"Smooth":
+		"Low":
 			sun.shadow_enabled = false
-			sun.directional_shadow_max_distance = 72.0
-		"Standard":
+			sun.directional_shadow_max_distance = 45.0
+		"Balanced":
 			sun.shadow_enabled = true
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun.directional_shadow_max_distance = 120.0
-		"High", "Ultra":
+			sun.directional_shadow_max_distance = 100.0
+		"Ultra":
 			sun.shadow_enabled = true
-			sun.directional_shadow_mode = (
-				DirectionalLight3D.SHADOW_ORTHOGONAL
-				if preset == "High"
-				else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			)
-			sun.directional_shadow_max_distance = 180.0 if preset == "High" else 220.0
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_max_distance = 180.0
 
 
 func _create_ground() -> void:
@@ -92,18 +92,12 @@ func _create_roads() -> void:
 		_add_box(Vector3(coordinate, 0.012, 0.0), Vector3(GameConstants.ROAD_WIDTH, 0.02, GameConstants.CITY_EXTENT * 2.0), Color(0.12, 0.13, 0.15))
 		_add_box(Vector3(0.0, 0.014, coordinate), Vector3(GameConstants.CITY_EXTENT * 2.0, 0.02, GameConstants.ROAD_WIDTH), Color(0.12, 0.13, 0.15))
 
-	# Road paint used to create hundreds of individual MeshInstances. Keep the
-	# same geometry but submit each direction as one MultiMesh draw.
 	var vertical_markings: Array[Transform3D] = []
 	var horizontal_markings: Array[Transform3D] = []
 	for coordinate in coordinates:
 		for position in range(-168, 169, 12):
-			vertical_markings.append(
-				Transform3D(Basis.IDENTITY, Vector3(coordinate, 0.025, position))
-			)
-			horizontal_markings.append(
-				Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate))
-			)
+			vertical_markings.append(Transform3D(Basis.IDENTITY, Vector3(coordinate, 0.025, position)))
+			horizontal_markings.append(Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate)))
 	_add_box_multimesh(vertical_markings, Vector3(0.10, 0.018, 5.0), Color(0.88, 0.78, 0.30))
 	_add_box_multimesh(horizontal_markings, Vector3(5.0, 0.018, 0.10), Color(0.88, 0.78, 0.30))
 
