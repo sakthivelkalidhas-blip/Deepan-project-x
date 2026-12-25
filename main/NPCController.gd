@@ -67,7 +67,7 @@ func _ready() -> void:
 func configure(config: Dictionary) -> void:
 	npc_id = int(config.get("npc_id", npc_id))
 	name = "NPC_%03d" % npc_id
-	personality = config.get("personality", Personality.CALM) as Personality
+	personality = int(config.get("personality", Personality.CALM))
 	walk_speed = float(config.get("walk_speed", randf_range(1.2, 2.4)))
 
 	apply_appearance(config.get("model_path", ""), config.get("scale", 1.0))
