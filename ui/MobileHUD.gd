@@ -26,6 +26,7 @@ var control_mode: String = "on_foot"
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 35
 	_build_radar()
 	_build_status()

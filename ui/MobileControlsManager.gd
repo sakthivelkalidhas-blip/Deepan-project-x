@@ -48,7 +48,7 @@ var _camera_touch_positions: Dictionary = {}
 
 
 func _ready() -> void:
-	layer = 40
+	layer = 30
 	mobile_input_active = force_touch_controls or DisplayServer.is_touchscreen_available()
 	_build_ui()
 	set_process(true)

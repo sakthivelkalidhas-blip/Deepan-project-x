@@ -93,7 +93,7 @@ func get_player_position() -> Vector3:
 func report_danger(source_position: Vector3, intensity: float = 1.0) -> void:
 	for npc in _active_npcs.values():
 		var npc_controller := npc as NPCController
-		if is_instance_valid(npc_controller):
+		if is_instance_valid(npc_controller) and npc_controller.current_state != NPCController.State.RAGDOLL_RECOVERING:
 			if npc_controller.global_position.distance_to(source_position) <= spawn_radius:
 				npc_controller.react_to_danger(source_position, intensity)
 

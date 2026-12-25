@@ -50,6 +50,11 @@ var _interaction_indicator: Label3D
 var _interaction_cooldown: float = 0.0
 var _offered_job_name: String = ""
 var _crosswalk_wait: float = 0.0
+var _crosswalk_checked_for_waypoint: bool = false
+var _model_path: String = ""
+var _model_rest_transform: Transform3D
+var _stuck_sample_position: Vector3 = Vector3.ZERO
+var _stuck_sample_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -74,9 +79,13 @@ func configure(config: Dictionary) -> void:
 
 
 func apply_appearance(model_path: String, model_scale: float) -> void:
+	if is_instance_valid(_model) and _model_path == model_path:
+		_model.scale = Vector3.ONE * model_scale
+		return
 	if is_instance_valid(_model):
 		_model.queue_free()
 		_model = null
+	_model_path = model_path
 
 	var resource := load(model_path) if not model_path.is_empty() else null
 	if resource is PackedScene:
@@ -122,7 +131,7 @@ func set_state(next_state: State) -> void:
 
 
 func react_to_danger(source_position: Vector3, intensity: float = 1.0) -> void:
-	if ragdoll_immunity_timer > 0.0:
+	if ragdoll_immunity_timer > 0.0 or current_state == State.RAGDOLL_RECOVERING:
 		return
 
 	var distance := global_position.distance_to(source_position)
@@ -230,15 +239,13 @@ func _physics_process(delta: float) -> void:
 		State.RAGDOLL_RECOVERING:
 			_update_ragdoll(delta)
 
-	stuck_timer += delta
-	if global_position.distance_to(previous_position) < 0.03 and current_state in [
-		State.WANDERING,
-		State.FLEEING,
-	]:
-		if stuck_timer > 1.0:
+	_stuck_sample_timer += delta
+	if _stuck_sample_timer >= 1.0:
+		if current_state in [State.WANDERING, State.FLEEING] and global_position.distance_to(_stuck_sample_position) < 0.15:
 			waypoint = Vector3.ZERO
-			stuck_timer = 0.0
 			_request_new_waypoint()
+		_stuck_sample_position = global_position
+		_stuck_sample_timer = 0.0
 	previous_position = global_position
 
 
@@ -305,6 +312,8 @@ func _enter_ragdoll() -> void:
 	_recovery_elapsed = 0.0
 	_recovering = false
 	velocity = Vector3.ZERO
+	if is_instance_valid(_model):
+		_model_rest_transform = _model.transform
 	if is_instance_valid(_body_collision):
 		_body_collision.disabled = true
 	if is_instance_valid(_ragdoll_proxy):
@@ -350,6 +359,8 @@ func _recover_character() -> void:
 		_ragdoll_proxy.angular_velocity = Vector3.ZERO
 		_ragdoll_proxy.visible = false
 	rotation = Vector3.ZERO
+	if is_instance_valid(_model):
+		_model.transform = _model_rest_transform
 	if is_instance_valid(_body_collision):
 		_body_collision.disabled = false
 	velocity = Vector3.ZERO
@@ -361,6 +372,7 @@ func _request_new_waypoint() -> void:
 	var manager := get_node_or_null("/root/NPCManager")
 	if manager and manager.has_method("get_new_waypoint"):
 		waypoint = manager.get_new_waypoint(global_position)
+	_crosswalk_checked_for_waypoint = false
 	else:
 		var angle := randf() * TAU
 		waypoint = global_position + Vector3(cos(angle) * randf_range(8.0, 18.0), 0.0, sin(angle) * randf_range(8.0, 18.0))
@@ -389,8 +401,9 @@ func _move_towards(target: Vector3, speed: float) -> void:
 		move_and_slide()
 		return
 
-	if _crossing_road(global_position, target):
-		_crosswalk_wait = maxf(_crosswalk_wait, randf_range(0.8, 2.2))
+	if _crossing_road(global_position, target) and not _crosswalk_checked_for_waypoint:
+		_crosswalk_wait = randf_range(0.8, 2.2)
+		_crosswalk_checked_for_waypoint = true
 	if _crosswalk_wait > 0.0:
 		_crosswalk_wait -= get_physics_process_delta_time()
 		velocity = Vector3.ZERO
@@ -405,8 +418,9 @@ func _move_towards(target: Vector3, speed: float) -> void:
 	move_and_slide()
 	for index in get_slide_collision_count():
 		var collision := get_slide_collision(index)
-		if collision and collision.get_collider():
+		if collision and collision.get_collider() and collision.get_normal().dot(Vector3.UP) < 0.5:
 			_request_new_waypoint()
+			break
 
 
 func _apply_gravity(delta: float) -> void:
@@ -522,12 +536,11 @@ func _interact_with_job_giver() -> void:
 		if GameManager.select_job_from_board(_offered_job_name):
 			_show_reaction("Thanks. The job is on.")
 	elif MissionManager.current_mission.job_name == _offered_job_name:
-		var remaining := 100 - MissionManager.get_progress()
-		if remaining > 0:
-			MissionManager.update_progress(remaining)
-		else:
+		if MissionManager.get_progress() >= 100:
 			MissionManager.complete_mission()
-		_show_reaction("Good work!")
+			_show_reaction("Good work!")
+		else:
+			_show_reaction("Complete the objective first.")
 	else:
 		_show_reaction("Finish your current job first.")
 
@@ -574,6 +587,9 @@ func _set_walking_animation(animation_hint: String) -> void:
 	if target_name.is_empty() and animation_player.get_animation_list().size() > 0:
 		target_name = animation_player.get_animation_list()[0]
 	if not target_name.is_empty():
-		if animation_player.is_playing() and animation_player.current_animation != target_name:
+		var animation := animation_player.get_animation(target_name)
+		if animation:
+			animation.loop_mode = Animation.LOOP_LINEAR
+		if not animation_player.is_playing() or animation_player.current_animation != target_name:
 			animation_player.play(target_name)
 			animation_player.seek(0.0, true)
