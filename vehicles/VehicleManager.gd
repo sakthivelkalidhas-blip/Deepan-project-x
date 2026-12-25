@@ -31,8 +31,10 @@ func _add_vehicle(position: Vector3, index: int) -> void:
 	vehicle.position = position
 	vehicle.set_meta(GameConstants.TRAFFIC_SPEED_KEY, randf_range(GameConstants.VEHICLE_TRAFFIC_SPEED_MIN, GameConstants.VEHICLE_TRAFFIC_SPEED_MAX))
 	var axis := "x" if index % 2 == 0 else "z"
+	var direction := 1.0 if index % 4 < 2 else -1.0
 	vehicle.set_meta(GameConstants.TRAFFIC_AXIS_KEY, axis)
-	vehicle.set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0 if index % 4 < 2 else -1.0)
+	vehicle.set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, direction)
+	vehicle.rotation.y = (-PI * 0.5 if direction > 0.0 else PI * 0.5) if axis == "x" else (PI if direction > 0.0 else 0.0)
 
 	var car := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -46,7 +48,7 @@ func _add_vehicle(position: Vector3, index: int) -> void:
 		Color(0.12, 0.55, 0.28)
 	][index % 4]
 	car.material_override = material
-	car.rotation.y = deg_to_rad(90.0 if index % 2 == 0 else 0.0)
+	car.rotation.y = 0.0
 	vehicle.add_child(car)
 	city.add_child(vehicle)
 	vehicles.append(vehicle)

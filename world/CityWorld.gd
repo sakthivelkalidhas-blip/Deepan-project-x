@@ -69,6 +69,7 @@ func _update_traffic(delta: float) -> void:
 				direction = -direction
 		vehicle.set_meta(GameConstants.TRAFFIC_SPEED_KEY, speed)
 		vehicle.set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, direction)
+		vehicle.rotation.y = (-PI * 0.5 if direction > 0.0 else PI * 0.5) if axis == "x" else (PI if direction > 0.0 else 0.0)
 
 
 func _on_interact() -> void:

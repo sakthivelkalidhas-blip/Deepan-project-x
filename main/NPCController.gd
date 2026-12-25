@@ -369,10 +369,10 @@ func _recover_character() -> void:
 
 
 func _request_new_waypoint() -> void:
+	_crosswalk_checked_for_waypoint = false
 	var manager := get_node_or_null("/root/NPCManager")
 	if manager and manager.has_method("get_new_waypoint"):
 		waypoint = manager.get_new_waypoint(global_position)
-	_crosswalk_checked_for_waypoint = false
 	else:
 		var angle := randf() * TAU
 		waypoint = global_position + Vector3(cos(angle) * randf_range(8.0, 18.0), 0.0, sin(angle) * randf_range(8.0, 18.0))
