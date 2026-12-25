@@ -23,14 +23,14 @@ const QUALITY_PROFILES := {
 		"fog": false,
 	},
 	"Balanced": {
-		"scale": 0.85,
+		"scale": 0.80,
 		"fps": 45,
 		"shadows": true,
 		"shadow_distance": 100.0,
 		"shadow_size": 2048,
-		"ssao": false,
-		"ssr": false,
-		"glow": false,
+		"ssao": true,
+		"ssr": true,
+		"glow": true,
 		"fog": true,
 	},
 	"Ultra": {
