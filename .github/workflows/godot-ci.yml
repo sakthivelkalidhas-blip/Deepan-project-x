@@ -32,6 +32,12 @@ jobs:
       - name: Verify restored LFS assets
         run: python3 tools/verify_lfs_assets.py
 
+      - name: Install glTF Transform CLI
+        run: npm install --global @gltf-transform/cli
+
+      - name: Prepare character glTF assets
+        run: bash tools/prepare_assets.sh
+
       - name: Import project
         run: godot --headless --path . --import
 

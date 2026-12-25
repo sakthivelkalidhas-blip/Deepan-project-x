@@ -202,6 +202,8 @@ func _rebuild_action_cluster() -> void:
 			_add_action_button("jump", "◯", Vector2(186, 54), 44.0, false)
 			_add_action_button("dash", "◯", Vector2(224, 134), 44.0, true)
 			_add_action_button("brace", "◯", Vector2(48, 196), 44.0, false)
+			_add_action_button("grabLeft", "◯", Vector2(48, 54), 40.0, false)
+			_add_action_button("grabRight", "◯", Vector2(48, 112), 40.0, false)
 		ControlMode.CARRYING:
 			_add_action_button("dropOrThrow", "◯", Vector2(112, 112), 58.0, true)
 			_add_action_button("grabLeft", "◯", Vector2(34, 104), 44.0, true)

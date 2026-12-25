@@ -202,10 +202,7 @@ func carry_body(body: RigidBody3D, hand: Node3D) -> void:
 	if body == null:
 		return
 	body.freeze = true
-	carried_joint = PinJoint3D.new()
-	carried_joint.name = "CarryJoint"
-	hand.add_child(carried_joint)
-	carried_joint.global_position = body.global_position
+	body.global_position = hand.global_position + hand.global_transform.basis.z * -0.45
 	carried_body = body
 	_carried_hand = hand
 	if is_instance_valid(input_router):
