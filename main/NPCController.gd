@@ -88,7 +88,9 @@ func apply_appearance(model_path: String, model_scale: float) -> void:
 		_model = null
 	_model_path = model_path
 
-	var resource := load(model_path) if not model_path.is_empty() else null
+	var resource: Resource = null
+	if not model_path.is_empty():
+		resource = load(model_path)
 	if resource is PackedScene:
 		_model = (resource as PackedScene).instantiate()
 		add_child(_model)
