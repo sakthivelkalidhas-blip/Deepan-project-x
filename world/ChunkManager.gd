@@ -22,6 +22,7 @@ func _init(owner: Node3D) -> void:
 func build() -> void:
 	_load_building_scenes()
 	_build_city_blocks()
+	_build_kit_sidewalks()
 	_build_district_landmarks()
 	_build_street_furniture()
 	_build_outer_greenbelt()
@@ -29,7 +30,12 @@ func build() -> void:
 
 func _load_building_scenes() -> void:
 	_building_scenes.clear()
+	# Prefer the user's modular City Kit assets. The legacy GLBs remain a safe
+	# fallback until the City Kit pack is copied into assets/city_kit.
 	var paths := [
+		"res://assets/city_kit/Building_Small_1.gltf",
+		"res://assets/city_kit/Building_Medium_2_001.gltf",
+		"res://assets/city_kit/Building_Large_2.gltf",
 		"res://assets/world/Building_Small_1.plain.glb",
 		"res://assets/world/Building_Medium_2_001.plain.glb",
 		"res://assets/world/Building_Large_2.plain.glb"
@@ -37,7 +43,7 @@ func _load_building_scenes() -> void:
 	for path in paths:
 		if ResourceLoader.exists(path):
 			var resource := load(path)
-			if resource is PackedScene:
+			if resource is PackedScene and _building_scenes.size() < 3:
 				_building_scenes.append(resource as PackedScene)
 
 
@@ -127,6 +133,33 @@ func _place_building(scene: PackedScene, position: Vector3, kind: String, seed: 
 	building.rotation.y = deg_to_rad(float((seed * 73) % 4) * 90.0)
 	building.add_to_group("city_building")
 	city.add_child(building)
+
+
+func _build_kit_sidewalks() -> void:
+	var path := "res://assets/city_kit/Sidewalk_Straight_3m.gltf"
+	if not ResourceLoader.exists(path):
+		return
+	var resource := load(path)
+	if not resource is PackedScene:
+		return
+	var sidewalk_scene := resource as PackedScene
+	# The City Kit sidewalk module is 3 m square. Tile it beside the existing
+	# carriageways without changing the road or ground collision setup.
+	var coordinates := range(-132, 133, 3)
+	for road in range(-140, 141, 48):
+		for side in [-1.0, 1.0]:
+			for along in coordinates:
+				var vertical := sidewalk_scene.instantiate() as Node3D
+				if is_instance_valid(vertical):
+					vertical.position = Vector3(float(road) + side * 9.0, 0.0, float(along))
+					vertical.add_to_group("city_sidewalk")
+					city.add_child(vertical)
+				var horizontal := sidewalk_scene.instantiate() as Node3D
+				if is_instance_valid(horizontal):
+					horizontal.position = Vector3(float(along), 0.0, float(road) + side * 9.0)
+					horizontal.rotation.y = PI * 0.5
+					horizontal.add_to_group("city_sidewalk")
+					city.add_child(horizontal)
 
 
 func _build_district_landmarks() -> void:
