@@ -13,6 +13,7 @@ var camera_pivot: Node3D
 var camera: Camera3D
 var carried_body: RigidBody3D
 var carried_joint: PinJoint3D
+var _carried_hand: Node3D
 var mobile_move: Vector2 = Vector2.ZERO
 var mobile_sprinting: bool = false
 var camera_yaw: float = 0.0
@@ -137,16 +138,23 @@ func _physics_process(delta: float) -> void:
 			input_dir = input_dir.normalized()
 		mobile_sprinting = Input.is_action_pressed("sprint")
 
-	var horizontal := Vector3(input_dir.x, 0.0, input_dir.y)
+	var local_direction := Vector3(input_dir.x, 0.0, input_dir.y)
+	var horizontal := Basis(Vector3.UP, camera_yaw) * local_direction
 	var speed := sprint_speed if mobile_sprinting else walk_speed
 	velocity.x = horizontal.x * speed
 	velocity.z = horizontal.z * speed
 	if not is_on_floor():
 		velocity.y -= gravity * maxf(delta, GameConstants.PHYSICS_MIN_DELTA)
-	else:
+	elif velocity.y <= 0.0:
 		velocity.y = -0.1
 	move_and_slide()
 	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+	if horizontal.length_squared() > 0.01:
+		var model := get_node_or_null("PlayerModel") as Node3D
+		if is_instance_valid(model):
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(horizontal.x, horizontal.z), 0.18)
+	if is_instance_valid(carried_body) and is_instance_valid(_carried_hand):
+		carried_body.global_position = _carried_hand.global_position + _carried_hand.global_transform.basis.z * -0.45
 	_update_player_animation(horizontal)
 
 	handle_grab(left_ray, left_hand, "grab_left")
@@ -170,7 +178,10 @@ func _update_player_animation(horizontal: Vector3) -> void:
 		if animation_name.ends_with("|" + target_name) or animation_name == target_name:
 			target_name = animation_name
 			break
-	if target_name != _player_current_animation:
+	if target_name != _player_current_animation or not _player_animation_player.is_playing():
+		var animation := _player_animation_player.get_animation(target_name)
+		if animation and (target_name.to_lower().contains("walk") or target_name.to_lower().contains("run")):
+			animation.loop_mode = Animation.LOOP_LINEAR
 		_player_animation_player.play(target_name)
 		_player_current_animation = target_name
 
@@ -196,6 +207,7 @@ func carry_body(body: RigidBody3D, hand: Node3D) -> void:
 	hand.add_child(carried_joint)
 	carried_joint.global_position = body.global_position
 	carried_body = body
+	_carried_hand = hand
 	if is_instance_valid(input_router):
 		input_router.set_mode("carrying")
 
@@ -207,6 +219,7 @@ func release_carry() -> void:
 	if is_instance_valid(carried_body):
 		carried_body.freeze = false
 	carried_body = null
+	_carried_hand = null
 	if is_instance_valid(input_router):
 		input_router.set_mode("on_foot")
 
@@ -249,14 +262,22 @@ func _on_dash() -> void:
 	mobile_sprinting = true
 
 
+func _try_grab(ray: RayCast3D, hand: Node3D) -> void:
+	if is_instance_valid(carried_body) or not is_instance_valid(ray) or not is_instance_valid(hand):
+		return
+	ray.force_raycast_update()
+	if ray.is_colliding():
+		var collider := ray.get_collider()
+		if collider is RigidBody3D:
+			carry_body(collider as RigidBody3D, hand)
+
+
 func _on_grab_left() -> void:
-	if carried_body == null:
-		handle_grab(left_ray, left_hand, "grab_left")
+	_try_grab(left_ray, left_hand)
 
 
 func _on_grab_right() -> void:
-	if carried_body == null:
-		handle_grab(right_ray, right_hand, "grab_right")
+	_try_grab(right_ray, right_hand)
 
 
 func _on_brace() -> void:

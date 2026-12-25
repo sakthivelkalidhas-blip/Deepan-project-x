@@ -26,6 +26,11 @@ func _ready() -> void:
 		input_router.register_player(player)
 		input_router.interact.connect(_on_interact)
 		input_router.exit_vehicle.connect(_on_exit_vehicle)
+		input_router.accelerate.connect(_on_accelerate)
+		input_router.brake.connect(_on_brake)
+		input_router.steer.connect(_on_steer)
+		input_router.handbrake.connect(_on_handbrake)
+		input_router.boost.connect(_on_boost)
 
 
 func _process(delta: float) -> void:
@@ -79,17 +84,47 @@ func _on_interact() -> void:
 
 
 func _on_exit_vehicle() -> void:
-	if is_instance_valid(_near_vehicle) and _near_vehicle.has_method("exit"):
-		_near_vehicle.exit()
+	var active_vehicle: Node3D = null
+	if is_instance_valid(input_router):
+		active_vehicle = input_router.vehicle as Node3D
+	if is_instance_valid(active_vehicle) and active_vehicle.has_method("exit"):
+		active_vehicle.exit()
 	_near_vehicle = null
 	if is_instance_valid(input_router):
 		input_router.register_vehicle(null)
 		input_router.set_mode("on_foot")
 
 
+func _on_accelerate(amount: float) -> void:
+	if is_instance_valid(input_router) and is_instance_valid(input_router.vehicle) and input_router.vehicle.has_method("set_accelerator"):
+		input_router.vehicle.set_accelerator(amount)
+
+
+func _on_brake(amount: float) -> void:
+	if is_instance_valid(input_router) and is_instance_valid(input_router.vehicle) and input_router.vehicle.has_method("set_brake"):
+		input_router.vehicle.set_brake(amount)
+
+
+func _on_steer(amount: float) -> void:
+	if is_instance_valid(input_router) and is_instance_valid(input_router.vehicle) and input_router.vehicle.has_method("set_steering"):
+		input_router.vehicle.set_steering(amount)
+
+
+func _on_handbrake(active: bool) -> void:
+	if is_instance_valid(input_router) and is_instance_valid(input_router.vehicle) and input_router.vehicle.has_method("set_handbrake"):
+		input_router.vehicle.set_handbrake(active)
+
+
+func _on_boost(active: bool) -> void:
+	if is_instance_valid(input_router) and is_instance_valid(input_router.vehicle) and input_router.vehicle.has_method("set_boost"):
+		input_router.vehicle.set_boost(active)
+
+
 func _update_context() -> void:
 	_context_prompt = ""
 	_near_vehicle = null
+	if is_instance_valid(input_router) and input_router.mode == "driving":
+		return
 	if not is_instance_valid(player):
 		return
 	for vehicle in get_tree().get_nodes_in_group("traffic_vehicle"):

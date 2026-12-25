@@ -11,6 +11,7 @@ signal dash
 signal brace
 signal accelerate(amount: float)
 signal brake(amount: float)
+signal steer(amount: float)
 signal handbrake(active: bool)
 signal boost(active: bool)
 signal exit_vehicle
@@ -39,7 +40,7 @@ func register_mobile_controls(controls: Node) -> void:
 	if not is_instance_valid(controls):
 		return
 	mobile_controls = controls
-	controls.move.connect(move.emit)
+	controls.move.connect(_on_mobile_move)
 	controls.look.connect(look.emit)
 	controls.interact.connect(interact.emit)
 	controls.grab_left.connect(grab_left.emit)
@@ -53,6 +54,12 @@ func register_mobile_controls(controls: Node) -> void:
 	controls.handbrake.connect(handbrake.emit)
 	controls.boost.connect(boost.emit)
 	controls.exit_vehicle.connect(exit_vehicle.emit)
+
+
+func _on_mobile_move(direction: Vector2) -> void:
+	move.emit(direction)
+	if mode == "driving":
+		steer.emit(direction.x)
 
 
 func register_player(active_player: Node) -> void:
@@ -80,6 +87,13 @@ func set_mode(next_mode: String) -> void:
 
 func _process(_delta: float) -> void:
 	if profile.is_touchscreen:
+		return
+	if mode == "driving":
+		accelerate.emit(Input.get_action_strength("move_forward"))
+		brake.emit(Input.get_action_strength("move_back"))
+		steer.emit(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"))
+		if Input.is_action_just_pressed("interact"):
+			exit_vehicle.emit()
 		return
 	var direction := Vector2(
 		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),

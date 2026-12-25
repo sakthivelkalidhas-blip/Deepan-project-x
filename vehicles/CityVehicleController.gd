@@ -16,6 +16,8 @@ var brake: float = 0.0
 var handbrake_active: bool = false
 var boost_active: bool = false
 var steering: float = 0.0
+var _vehicle_camera: Camera3D
+var _driver_camera: Camera3D
 
 
 func _ready() -> void:
@@ -25,6 +27,13 @@ func _ready() -> void:
 	if not has_meta(GameConstants.TRAFFIC_DIRECTION_KEY):
 		set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0)
 	heading = rotation.y
+	_vehicle_camera = Camera3D.new()
+	_vehicle_camera.name = "VehicleFollowCamera"
+	_vehicle_camera.position = Vector3(0.0, 3.2, 7.5)
+	_vehicle_camera.rotation_degrees.x = -12.0
+	_vehicle_camera.fov = 70.0
+	_vehicle_camera.current = false
+	add_child(_vehicle_camera)
 
 
 func enter(player: CharacterBody3D) -> bool:
@@ -32,7 +41,11 @@ func enter(player: CharacterBody3D) -> bool:
 		return false
 	driver = player
 	is_driving = true
+	_driver_camera = driver.find_child("FollowCamera", true, false) as Camera3D
 	driver.process_mode = Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(_vehicle_camera):
+		_vehicle_camera.current = true
+	speed = float(get_meta(GameConstants.TRAFFIC_SPEED_KEY, speed))
 	set_meta(GameConstants.TRAFFIC_SPEED_KEY, absf(speed))
 	return true
 
@@ -41,7 +54,12 @@ func exit() -> void:
 	if not is_instance_valid(driver):
 		return
 	driver.process_mode = Node.PROCESS_MODE_INHERIT
-	driver.global_position = global_position + global_transform.basis.x * 5.0
+	driver.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.1
+	if is_instance_valid(_driver_camera):
+		_driver_camera.current = true
+	if is_instance_valid(_vehicle_camera):
+		_vehicle_camera.current = false
+	_driver_camera = null
 	driver = null
 	is_driving = false
 	accelerator = 0.0
@@ -84,5 +102,5 @@ func _process(delta: float) -> void:
 	if is_instance_valid(driver) and absf(speed) > 0.5:
 		heading += steering * steering_speed * delta * signf(speed)
 		rotation.y = heading
-	position += global_transform.basis.z * speed * delta
+	position += -global_transform.basis.z * speed * delta
 	set_meta(GameConstants.TRAFFIC_SPEED_KEY, absf(speed))
