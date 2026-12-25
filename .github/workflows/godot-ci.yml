@@ -8,13 +8,19 @@ jobs:
   test-and-export:
     runs-on: ubuntu-latest
     steps:
-      # Fetch the branch ref instead of the event SHA. This avoids a checkout
-      # failure when GitHub's event SHA cannot be resolved by the runner.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
-          fetch-depth: 0
-          lfs: true
+      # This repository uses Git's SHA-256 object format. actions/checkout
+      # currently initializes a SHA-1 repository, so initialize it explicitly.
+      - name: Checkout SHA-256 repository and restore Git LFS
+        env:
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${SOURCE_REPOSITORY}.git"
+          git lfs install --local
+          git fetch --depth=1 origin "refs/heads/${SOURCE_REF}"
+          git checkout --detach FETCH_HEAD
+          git lfs pull origin "${SOURCE_REF}"
 
       - name: Install Godot and runtime dependencies
         env:
