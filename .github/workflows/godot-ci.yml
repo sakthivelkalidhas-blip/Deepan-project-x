@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Install Godot and runtime dependencies
         env:
@@ -27,8 +29,11 @@ jobs:
           unzip -q /tmp/templates.tpz -d /tmp/templates
           cp -a /tmp/templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
+      - name: Verify restored LFS assets
+        run: python3 tools/verify_lfs_assets.py
+
       - name: Import project
-        run: godot --headless --path . --editor --quit
+        run: godot --headless --path . --import
 
       - name: Smoke test
         run: xvfb-run -a godot --headless --path . --script res://tests/smoke_test.gd

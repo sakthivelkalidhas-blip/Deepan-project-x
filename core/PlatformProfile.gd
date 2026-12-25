@@ -9,7 +9,7 @@ var active_opacity: float = GameConstants.MOBILE_ACTIVE_OPACITY
 
 
 func refresh(force_touch: bool = false) -> void:
-	is_touchscreen = force_touch or DisplayServer.is_touchscreen_available()
+	is_touchscreen = force_touch or OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	control_scale = GameConstants.MOBILE_TOUCH_CONTROL_SCALE if is_touchscreen else GameConstants.MOBILE_CONTROL_SCALE
 	idle_opacity = GameConstants.MOBILE_IDLE_OPACITY
 	active_opacity = GameConstants.MOBILE_ACTIVE_OPACITY

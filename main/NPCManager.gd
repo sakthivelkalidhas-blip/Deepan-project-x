@@ -144,18 +144,11 @@ func interact_nearest(origin: Vector3) -> void:
 
 
 func _collect_model_paths() -> void:
-	var directory := DirAccess.open("res://assets/glb")
-	if not directory:
-		return
-	directory.list_dir_begin()
-	var file_name := directory.get_next()
-	while file_name != "":
-		if not directory.current_is_dir() and file_name.ends_with(".glb") and file_name.begins_with("q-"):
+	for file_name in ResourceLoader.list_directory("res://assets/glb"):
+		if file_name.ends_with(".glb") and file_name.begins_with("q-"):
 			var model_path := "res://assets/glb/" + file_name
-			if _model_import_is_valid(model_path):
+			if ResourceLoader.exists(model_path):
 				_model_paths.append(model_path)
-		file_name = directory.get_next()
-	directory.list_dir_end()
 	_model_paths.sort()
 
 
