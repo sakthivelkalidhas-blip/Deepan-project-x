@@ -44,8 +44,6 @@ func _process(delta: float) -> void:
 
 
 func _update_traffic(delta: float) -> void:
-	# Lightweight lane-aware traffic: vehicles follow one another and slow down
-	# before reaching a car in the same lane instead of passing through it.
 	for vehicle in vehicle_manager.vehicles:
 		if not is_instance_valid(vehicle):
 			continue
@@ -53,58 +51,61 @@ func _update_traffic(delta: float) -> void:
 			continue
 
 		var axis := str(vehicle.get_meta(GameConstants.TRAFFIC_AXIS_KEY, "x"))
-		var speed := clampf(
+		var direction := clampf(float(vehicle.get_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0)), -1.0, 1.0)
+		if absf(direction) < 0.01:
+			direction = 1.0
+		var base_speed := clampf(
 			float(vehicle.get_meta(GameConstants.TRAFFIC_SPEED_KEY, 0.0)),
 			0.0,
 			GameConstants.VEHICLE_TRAFFIC_SPEED_MAX
 		)
-		var direction := clampf(
-			float(vehicle.get_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0)),
-			-1.0,
-			1.0
-		)
-		if absf(direction) < 0.01:
-			direction = 1.0
+		var following_gap := _get_traffic_following_gap(vehicle, axis, direction)
+		var speed_factor := 1.0
+		if following_gap < 7.5:
+			speed_factor = 0.0
+		elif following_gap < 17.0:
+			speed_factor = inverse_lerp(7.5, 17.0, following_gap)
+		var speed := base_speed * speed_factor
 
-		var lane_coordinate := vehicle.position.z if axis == "x" else vehicle.position.x
-		var desired_speed := GameConstants.VEHICLE_TRAFFIC_SPEED_MAX
-		for other in vehicle_manager.vehicles:
-			if other == vehicle or not is_instance_valid(other):
-				continue
-			if str(other.get_meta(GameConstants.TRAFFIC_AXIS_KEY, "x")) != axis:
-				continue
-			var other_direction := float(other.get_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0))
-			if signf(other_direction) != signf(direction):
-				continue
-			var other_lane := other.position.z if axis == "x" else other.position.x
-			if absf(other_lane - lane_coordinate) > 3.0:
-				continue
-
-			var gap := (
-				other.position.x - vehicle.position.x
-				if axis == "x"
-				else other.position.z - vehicle.position.z
-			) * direction
-			if gap > 0.0 and gap < 18.0:
-				desired_speed = minf(desired_speed, maxf(0.0, (gap - 8.0) * 0.75))
-
-		# Accelerate and brake smoothly to avoid abrupt traffic speed changes.
-		var acceleration := 3.5 if desired_speed > speed else 7.0
-		speed = move_toward(speed, desired_speed, acceleration * delta)
 		if axis == "x":
 			vehicle.position.x += speed * direction * delta
 			if absf(vehicle.position.x) > GameConstants.ROAD_BOUNDARY:
-				vehicle.position.x = clampf(vehicle.position.x, -GameConstants.ROAD_BOUNDARY, GameConstants.ROAD_BOUNDARY)
-				direction = -direction
+				vehicle.position.x = -signf(vehicle.position.x) * GameConstants.ROAD_BOUNDARY
 		else:
 			vehicle.position.z += speed * direction * delta
 			if absf(vehicle.position.z) > GameConstants.ROAD_BOUNDARY:
-				vehicle.position.z = clampf(vehicle.position.z, -GameConstants.ROAD_BOUNDARY, GameConstants.ROAD_BOUNDARY)
-				direction = -direction
-
-		vehicle.set_meta(GameConstants.TRAFFIC_SPEED_KEY, speed)
-		vehicle.set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, direction)
+				vehicle.position.z = -signf(vehicle.position.z) * GameConstants.ROAD_BOUNDARY
 		vehicle.rotation.y = (-PI * 0.5 if direction > 0.0 else PI * 0.5) if axis == "x" else (PI if direction > 0.0 else 0.0)
+
+
+func _get_traffic_following_gap(vehicle: Node3D, axis: String, direction: float) -> float:
+	var nearest_gap := INF
+	for other in vehicle_manager.vehicles:
+		if other == vehicle or not is_instance_valid(other):
+			continue
+		if "is_driving" in other and other.is_driving:
+			continue
+		if str(other.get_meta(GameConstants.TRAFFIC_AXIS_KEY, "")) != axis:
+			continue
+		var other_direction := float(other.get_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0))
+		if signf(other_direction) != signf(direction):
+			continue
+		var lane_distance := absf(
+			other.global_position.z - vehicle.global_position.z
+			if axis == "x"
+			else other.global_position.x - vehicle.global_position.x
+		)
+		if lane_distance > 2.0:
+			continue
+		var forward_gap := (
+			(other.global_position.x - vehicle.global_position.x) * direction
+			if axis == "x"
+			else (other.global_position.z - vehicle.global_position.z) * direction
+		)
+		if forward_gap <= 0.0:
+			continue
+		nearest_gap = minf(nearest_gap, forward_gap)
+	return nearest_gap
 
 
 func _on_interact() -> void:
