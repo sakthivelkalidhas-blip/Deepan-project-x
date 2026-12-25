@@ -498,9 +498,14 @@ func _update_interaction_indicator() -> void:
 	if _offered_job_name.is_empty():
 		_interaction_indicator.visible = false
 		return
-	if MissionManager.current_mission == null:
+	var mission_manager: Node = get_node_or_null("/root/MissionManager")
+	if not is_instance_valid(mission_manager):
 		_interaction_indicator.text = "[E] Job: " + _offered_job_name
-	elif MissionManager.current_mission.job_name == _offered_job_name:
+		return
+	var current_mission: Variant = mission_manager.get("current_mission")
+	if current_mission == null:
+		_interaction_indicator.text = "[E] Job: " + _offered_job_name
+	elif str(current_mission.get("job_name")) == _offered_job_name:
 		_interaction_indicator.text = "[E] Turn in: " + _offered_job_name
 	else:
 		_interaction_indicator.text = "[E] Mission in progress"
@@ -536,12 +541,19 @@ func interact_with_job_giver() -> void:
 
 
 func _interact_with_job_giver() -> void:
-	if MissionManager.current_mission == null:
-		if GameManager.select_job_from_board(_offered_job_name):
+	var mission_manager: Node = get_node_or_null("/root/MissionManager")
+	var game_manager: Node = get_node_or_null("/root/GameManager")
+	if not is_instance_valid(mission_manager) or not is_instance_valid(game_manager):
+		_show_reaction("Jobs are temporarily unavailable.")
+		return
+
+	var current_mission: Variant = mission_manager.get("current_mission")
+	if current_mission == null:
+		if bool(game_manager.call("select_job_from_board", _offered_job_name)):
 			_show_reaction("Thanks. The job is on.")
-	elif MissionManager.current_mission.job_name == _offered_job_name:
-		if MissionManager.get_progress() >= 100:
-			MissionManager.complete_mission()
+	elif str(current_mission.get("job_name")) == _offered_job_name:
+		if int(mission_manager.call("get_progress")) >= 100:
+			mission_manager.call("complete_mission")
 			_show_reaction("Good work!")
 		else:
 			_show_reaction("Complete the objective first.")
