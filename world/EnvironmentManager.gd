@@ -50,28 +50,29 @@ func _create_environment() -> void:
 
 
 func _apply_graphics_preset(preset: String) -> void:
-	var sun := city.find_child("*", true, false) as DirectionalLight3D
+	var sun: DirectionalLight3D
 	for child in city.get_children():
 		if child is DirectionalLight3D:
 			sun = child as DirectionalLight3D
 			break
-	if is_instance_valid(sun):
-		match preset:
-			"Smooth":
-				sun.shadow_enabled = false
-				sun.directional_shadow_max_distance = 72.0
-			"Standard":
-				sun.shadow_enabled = true
-				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-				sun.directional_shadow_max_distance = 120.0
-			"High", "Ultra":
-				sun.shadow_enabled = true
-				sun.directional_shadow_mode = (
-					DirectionalLight3D.SHADOW_ORTHOGONAL
-					if preset == "High"
-					else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-				)
-				sun.directional_shadow_max_distance = 180.0 if preset == "High" else 220.0
+	if not is_instance_valid(sun):
+		return
+	match preset:
+		"Smooth":
+			sun.shadow_enabled = false
+			sun.directional_shadow_max_distance = 72.0
+		"Standard":
+			sun.shadow_enabled = true
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_max_distance = 120.0
+		"High", "Ultra":
+			sun.shadow_enabled = true
+			sun.directional_shadow_mode = (
+				DirectionalLight3D.SHADOW_ORTHOGONAL
+				if preset == "High"
+				else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			)
+			sun.directional_shadow_max_distance = 180.0 if preset == "High" else 220.0
 
 
 func _create_ground() -> void:
@@ -86,13 +87,25 @@ func _create_ground() -> void:
 func _create_roads() -> void:
 	var start := -140
 	var end := 141
-	for coordinate in range(start, end, int(GameConstants.ROAD_SPACING)):
+	var coordinates := range(start, end, int(GameConstants.ROAD_SPACING))
+	for coordinate in coordinates:
 		_add_box(Vector3(coordinate, 0.012, 0.0), Vector3(GameConstants.ROAD_WIDTH, 0.02, GameConstants.CITY_EXTENT * 2.0), Color(0.12, 0.13, 0.15))
 		_add_box(Vector3(0.0, 0.014, coordinate), Vector3(GameConstants.CITY_EXTENT * 2.0, 0.02, GameConstants.ROAD_WIDTH), Color(0.12, 0.13, 0.15))
-	for coordinate in range(start, end, int(GameConstants.ROAD_SPACING)):
+
+	# Road paint used to create hundreds of individual MeshInstances. Keep the
+	# same geometry but submit each direction as one MultiMesh draw.
+	var vertical_markings: Array[Transform3D] = []
+	var horizontal_markings: Array[Transform3D] = []
+	for coordinate in coordinates:
 		for position in range(-168, 169, 12):
-			_add_box(Vector3(coordinate, 0.025, position), Vector3(0.10, 0.018, 5.0), Color(0.88, 0.78, 0.30))
-			_add_box(Vector3(position, 0.025, coordinate), Vector3(5.0, 0.018, 0.10), Color(0.88, 0.78, 0.30))
+			vertical_markings.append(
+				Transform3D(Basis.IDENTITY, Vector3(coordinate, 0.025, position))
+			)
+			horizontal_markings.append(
+				Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate))
+			)
+	_add_box_multimesh(vertical_markings, Vector3(0.10, 0.018, 5.0), Color(0.88, 0.78, 0.30))
+	_add_box_multimesh(horizontal_markings, Vector3(5.0, 0.018, 0.10), Color(0.88, 0.78, 0.30))
 
 
 func _create_waterfront() -> void:
@@ -131,6 +144,25 @@ func _add_tree(position: Vector3) -> void:
 	material.albedo_color = Color(0.12, 0.38, 0.18)
 	crown.material_override = material
 	city.add_child(crown)
+
+
+func _add_box_multimesh(transforms: Array[Transform3D], size: Vector3, color: Color) -> void:
+	if transforms.is_empty():
+		return
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = box_mesh
+	multimesh.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multimesh.set_instance_transform(index, transforms[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multimesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	instance.material_override = material
+	city.add_child(instance)
 
 
 func _add_box(position: Vector3, size: Vector3, color: Color) -> void:

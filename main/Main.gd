@@ -11,6 +11,7 @@ class_name Main
 @onready var district_label: Label = $UI/HUD/DistrictLabel
 @onready var cutscene: Node = $IntroCutsceneManager
 var city_world: Node3D
+var active_player: CharacterBody3D
 var mobile_controls: MobileControlsManager
 var mobile_hud: MobileHUD
 var input_router: InputRouter
@@ -40,8 +41,10 @@ func _ready() -> void:
 	city_world.set_script(city_script)
 	city_world.name = "OpenWorldCity"
 	add_child(city_world)
-	if is_instance_valid(input_router) and city_world.has_method("get_active_player"):
-		input_router.register_player(city_world.get_active_player())
+	if city_world.has_method("get_active_player"):
+		active_player = city_world.get_active_player() as CharacterBody3D
+	if is_instance_valid(input_router) and is_instance_valid(active_player):
+		input_router.register_player(active_player)
 	open_button.pressed.connect(_open_job_board)
 	complete_button.pressed.connect(_complete_objective)
 	job_board.job_selected.connect(_on_job_selected)
@@ -58,13 +61,11 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("open_job_board"):
 		_open_job_board()
-	if is_instance_valid(city_world):
-		var player_node := city_world.find_child("Player", true, false) as CharacterBody3D
-		if is_instance_valid(player_node):
-			district_label.text = _get_district_name(player_node.global_position)
-			if is_instance_valid(mobile_controls):
-				if city_world.has_method("get_context_prompt"):
-					mobile_controls.set_context(str(city_world.get_context_prompt()))
+	if is_instance_valid(active_player):
+		district_label.text = _get_district_name(active_player.global_position)
+		if is_instance_valid(mobile_controls):
+			if city_world.has_method("get_context_prompt"):
+				mobile_controls.set_context(str(city_world.get_context_prompt()))
 	if MissionManager.current_mission:
 		var stage := MissionManager.get_current_stage()
 		timer_label.text = "Time: %ds" % MissionManager.get_time_remaining()
