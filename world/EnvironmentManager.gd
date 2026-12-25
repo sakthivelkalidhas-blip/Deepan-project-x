@@ -106,7 +106,7 @@ func _create_roads() -> void:
 	for coordinate in coordinates:
 		for position in range(-168, 169, 12):
 			vertical_markings.append(Transform3D(Basis.IDENTITY, Vector3(coordinate, 0.025, position)))
-				if position <= 128:
+			if position <= 128:
 				horizontal_markings.append(Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate)))
 	_add_box_multimesh(vertical_markings, Vector3(0.10, 0.018, 5.0), Color(0.88, 0.78, 0.30))
 	_add_box_multimesh(horizontal_markings, Vector3(5.0, 0.018, 0.10), Color(0.88, 0.78, 0.30))
