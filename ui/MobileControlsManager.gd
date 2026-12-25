@@ -45,6 +45,7 @@ var _action_cluster: Control
 var _camera_zone: Control
 var _pointer_down: Dictionary = {}
 var _camera_touch_positions: Dictionary = {}
+var _safe_area_insets: Vector4 = Vector4(18.0, 18.0, 18.0, 18.0)
 
 
 func _ready() -> void:
@@ -75,9 +76,8 @@ func apply_profile(profile: PlatformProfile) -> void:
 	control_scale = profile.control_scale
 	idle_opacity = profile.idle_opacity
 	active_opacity = profile.active_opacity
-	if is_instance_valid(_root):
-		var insets := profile.safe_area_insets
-		_thumbstick.position = Vector2(insets.x + 16.0, _root.size.y - insets.w - 204.0 * control_scale)
+	_safe_area_insets = profile.safe_area_insets
+	_layout_controls()
 
 
 func set_context(prompt: String = "") -> void:
@@ -106,12 +106,23 @@ func _build_ui() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_root.resized.connect(_layout_controls)
 
 	_build_safe_context_chip()
 	_build_thumbstick()
 	_build_camera_zone()
 	_build_action_cluster()
 	_build_stamina_arc()
+	call_deferred("_layout_controls")
+
+
+func _layout_controls() -> void:
+	if not is_instance_valid(_root) or not is_instance_valid(_thumbstick):
+		return
+	_thumbstick.position = Vector2(
+		_safe_area_insets.x + 16.0,
+		maxf(_safe_area_insets.y, _root.size.y - _safe_area_insets.w - 204.0 * control_scale)
+	)
 
 
 func _safe_inset() -> Vector4:
@@ -147,7 +158,7 @@ func _build_thumbstick() -> void:
 	_thumbstick = Control.new()
 	_thumbstick.name = "Thumbstick"
 	_thumbstick.size = Vector2(170.0, 170.0) * control_scale
-	_thumbstick.position = Vector2(34.0, _root.size.y - 204.0 * control_scale)
+	_thumbstick.position = Vector2(34.0, 0.0)
 	_thumbstick.mouse_filter = Control.MOUSE_FILTER_STOP
 	_thumbstick.modulate.a = idle_opacity
 	_thumbstick.gui_input.connect(_on_thumbstick_input)
@@ -169,10 +180,14 @@ func _build_camera_zone() -> void:
 	_camera_zone.name = "CameraOrbitZone"
 	_camera_zone.mouse_filter = Control.MOUSE_FILTER_STOP
 	_camera_zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_camera_zone.set_offset(SIDE_LEFT, _root.size.x * 0.43)
-	_camera_zone.set_offset(SIDE_RIGHT, -8.0)
-	_camera_zone.set_offset(SIDE_TOP, 18.0)
-	_camera_zone.set_offset(SIDE_BOTTOM, _root.size.y * 0.50)
+	_camera_zone.anchor_left = 0.43
+	_camera_zone.anchor_right = 1.0
+	_camera_zone.anchor_top = 0.025
+	_camera_zone.anchor_bottom = 0.50
+	_camera_zone.offset_left = 0.0
+	_camera_zone.offset_top = 18.0
+	_camera_zone.offset_right = -8.0
+	_camera_zone.offset_bottom = -8.0
 	_camera_zone.gui_input.connect(_on_camera_input)
 	_root.add_child(_camera_zone)
 
