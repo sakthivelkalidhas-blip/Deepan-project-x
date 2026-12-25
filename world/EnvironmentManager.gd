@@ -81,7 +81,15 @@ func _create_ground() -> void:
 	collision.shape = WorldBoundaryShape3D.new()
 	ground.add_child(collision)
 	city.add_child(ground)
-	_add_box(Vector3.ZERO, Vector3(GameConstants.CITY_EXTENT * 2.0, 0.08, GameConstants.CITY_EXTENT * 2.0), Color(0.20, 0.32, 0.20))
+	# Keep visual ground below road height and stop it at the shoreline (x = 128).
+	# The world-boundary collision above is intentionally unchanged.
+	var ground_width := GameConstants.CITY_EXTENT + 128.0
+	var ground_center_x := (128.0 - GameConstants.CITY_EXTENT) * 0.5
+	_add_box(
+		Vector3(ground_center_x, -0.04, 0.0),
+		Vector3(ground_width, 0.08, GameConstants.CITY_EXTENT * 2.0),
+		Color(0.20, 0.32, 0.20)
+	)
 
 
 func _create_roads() -> void:
@@ -90,14 +98,16 @@ func _create_roads() -> void:
 	var coordinates := range(start, end, int(GameConstants.ROAD_SPACING))
 	for coordinate in coordinates:
 		_add_box(Vector3(coordinate, 0.012, 0.0), Vector3(GameConstants.ROAD_WIDTH, 0.02, GameConstants.CITY_EXTENT * 2.0), Color(0.12, 0.13, 0.15))
-		_add_box(Vector3(0.0, 0.014, coordinate), Vector3(GameConstants.CITY_EXTENT * 2.0, 0.02, GameConstants.ROAD_WIDTH), Color(0.12, 0.13, 0.15))
+		# East-west roads stop at the shoreline boundary x = 128.
+		_add_box(Vector3(-21.0, 0.014, coordinate), Vector3(298.0, 0.02, GameConstants.ROAD_WIDTH), Color(0.12, 0.13, 0.15))
 
 	var vertical_markings: Array[Transform3D] = []
 	var horizontal_markings: Array[Transform3D] = []
 	for coordinate in coordinates:
 		for position in range(-168, 169, 12):
 			vertical_markings.append(Transform3D(Basis.IDENTITY, Vector3(coordinate, 0.025, position)))
-			horizontal_markings.append(Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate)))
+				if position <= 128:
+				horizontal_markings.append(Transform3D(Basis.IDENTITY, Vector3(position, 0.025, coordinate)))
 	_add_box_multimesh(vertical_markings, Vector3(0.10, 0.018, 5.0), Color(0.88, 0.78, 0.30))
 	_add_box_multimesh(horizontal_markings, Vector3(5.0, 0.018, 0.10), Color(0.88, 0.78, 0.30))
 

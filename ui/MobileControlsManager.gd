@@ -288,7 +288,7 @@ func _on_thumbstick_input(event: InputEvent) -> void:
 func _update_thumbstick(screen_position: Vector2) -> void:
 	if not is_instance_valid(_thumbstick):
 		return
-	var local := _thumbstick.get_global_transform().affine_inverse() * screen_position
+	var local: Vector2 = screen_position
 	var center := _thumbstick.size * 0.5
 	var offset: Vector2 = local - center
 	if offset.length() > _thumb_radius:
