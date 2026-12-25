@@ -602,7 +602,7 @@ func _set_walking_animation(animation_hint: String) -> void:
 			keywords = ["walk", "locomotion", "move"]
 		"run":
 			keywords = ["run", "sprint", "jog"]
-		else:
+		_:
 			keywords = [animation_hint.to_lower()]
 	var target_name := ""
 	for animation_name in animation_player.get_animation_list():
