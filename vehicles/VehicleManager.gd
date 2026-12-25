@@ -18,8 +18,8 @@ func build() -> void:
 	for i in range(TRAFFIC_COUNT):
 		var axis := "x" if i % 2 == 0 else "z"
 		var road_index := (i / 2) % 6
-		var lane_side := 1.0 if (i / 4) % 2 == 0 else -1.0
-		var travel_index := i / 12
+		var direction := 1.0 if i % 4 < 2 else -1.0
+		var lane_side := direction
 		var travel_position := -120.0 + float(i % 12) * 24.0
 		var lane_coordinate := ROAD_START + float(road_index) * ROAD_STEP + lane_side * LANE_OFFSET
 		var position := Vector3(travel_position, 0.65, lane_coordinate)
