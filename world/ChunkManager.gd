@@ -71,8 +71,9 @@ func _build_city_blocks() -> void:
 			index += 1
 
 
-func _is_road_block(position: Vector3) -> bool:
-	return absf(fposmod(position.x + 24.0, 48.0)) < 0.1 or absf(fposmod(position.z + 24.0, 48.0)) < 0.1
+func _is_road_block(_position: Vector3) -> bool:
+	# The selected block centres sit midway between the existing road grid lines.
+	return false
 
 
 func _is_park_block(position: Vector3) -> bool:
