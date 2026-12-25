@@ -44,11 +44,14 @@ func _process(delta: float) -> void:
 
 
 func _update_traffic(delta: float) -> void:
+	# Lightweight lane-aware traffic: vehicles follow one another and slow down
+	# before reaching a car in the same lane instead of passing through it.
 	for vehicle in vehicle_manager.vehicles:
 		if not is_instance_valid(vehicle):
 			continue
 		if "is_driving" in vehicle and vehicle.is_driving:
 			continue
+
 		var axis := str(vehicle.get_meta(GameConstants.TRAFFIC_AXIS_KEY, "x"))
 		var speed := clampf(
 			float(vehicle.get_meta(GameConstants.TRAFFIC_SPEED_KEY, 0.0)),
@@ -62,14 +65,43 @@ func _update_traffic(delta: float) -> void:
 		)
 		if absf(direction) < 0.01:
 			direction = 1.0
+
+		var lane_coordinate := vehicle.position.z if axis == "x" else vehicle.position.x
+		var desired_speed := GameConstants.VEHICLE_TRAFFIC_SPEED_MAX
+		for other in vehicle_manager.vehicles:
+			if other == vehicle or not is_instance_valid(other):
+				continue
+			if str(other.get_meta(GameConstants.TRAFFIC_AXIS_KEY, "x")) != axis:
+				continue
+			var other_direction := float(other.get_meta(GameConstants.TRAFFIC_DIRECTION_KEY, 1.0))
+			if signf(other_direction) != signf(direction):
+				continue
+			var other_lane := other.position.z if axis == "x" else other.position.x
+			if absf(other_lane - lane_coordinate) > 3.0:
+				continue
+
+			var gap := (
+				other.position.x - vehicle.position.x
+				if axis == "x"
+				else other.position.z - vehicle.position.z
+			) * direction
+			if gap > 0.0 and gap < 18.0:
+				desired_speed = minf(desired_speed, maxf(0.0, (gap - 8.0) * 0.75))
+
+		# Accelerate and brake smoothly to avoid abrupt traffic speed changes.
+		var acceleration := 3.5 if desired_speed > speed else 7.0
+		speed = move_toward(speed, desired_speed, acceleration * delta)
 		if axis == "x":
 			vehicle.position.x += speed * direction * delta
 			if absf(vehicle.position.x) > GameConstants.ROAD_BOUNDARY:
+				vehicle.position.x = clampf(vehicle.position.x, -GameConstants.ROAD_BOUNDARY, GameConstants.ROAD_BOUNDARY)
 				direction = -direction
 		else:
 			vehicle.position.z += speed * direction * delta
 			if absf(vehicle.position.z) > GameConstants.ROAD_BOUNDARY:
+				vehicle.position.z = clampf(vehicle.position.z, -GameConstants.ROAD_BOUNDARY, GameConstants.ROAD_BOUNDARY)
 				direction = -direction
+
 		vehicle.set_meta(GameConstants.TRAFFIC_SPEED_KEY, speed)
 		vehicle.set_meta(GameConstants.TRAFFIC_DIRECTION_KEY, direction)
 		vehicle.rotation.y = (-PI * 0.5 if direction > 0.0 else PI * 0.5) if axis == "x" else (PI if direction > 0.0 else 0.0)
