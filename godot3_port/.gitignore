@@ -1,0 +1,30 @@
+# Godot 3 generated and local files
+.godot/
+.import/
+*.import
+*.material
+export/
+build/
+dist/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.backup
+*.blend1
+
+# Godot exports
+*.pck
+*.zip
+*.x86_64
+*.exe
+*.dmg
+*.apk
+*.aab
+
+# Local tooling
+.tools/

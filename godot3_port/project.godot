@@ -1,0 +1,239 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=4
+
+_global_script_classes=[ {
+"base": "Reference",
+"class": "ChunkManager",
+"language": "GDScript",
+"path": "res://world/ChunkManager.gd"
+}, {
+"base": "Reference",
+"class": "CityBootstrap",
+"language": "GDScript",
+"path": "res://world/CityBootstrap.gd"
+}, {
+"base": "Spatial",
+"class": "CityVehicleController",
+"language": "GDScript",
+"path": "res://vehicles/CityVehicleController.gd"
+}, {
+"base": "Reference",
+"class": "EnvironmentManager",
+"language": "GDScript",
+"path": "res://world/EnvironmentManager.gd"
+}, {
+"base": "Reference",
+"class": "GameConstants",
+"language": "GDScript",
+"path": "res://core/GameConstants.gd"
+}, {
+"base": "Node",
+"class": "IntroCutsceneManager",
+"language": "GDScript",
+"path": "res://core/IntroCutsceneManager.gd"
+}, {
+"base": "Resource",
+"class": "Job",
+"language": "GDScript",
+"path": "res://jobs_and_missions/Job.gd"
+}, {
+"base": "CanvasLayer",
+"class": "JobBoard",
+"language": "GDScript",
+"path": "res://ui/JobBoard.gd"
+}, {
+"base": "Reference",
+"class": "JobDatabase",
+"language": "GDScript",
+"path": "res://jobs_and_missions/JobDatabase.gd"
+}, {
+"base": "Node",
+"class": "Main",
+"language": "GDScript",
+"path": "res://main/Main.gd"
+}, {
+"base": "Reference",
+"class": "MeshUtils",
+"language": "GDScript",
+"path": "res://core/MeshUtils.gd"
+}, {
+"base": "CanvasLayer",
+"class": "MobileControlsManager",
+"language": "GDScript",
+"path": "res://ui/MobileControlsManager.gd"
+}, {
+"base": "CanvasLayer",
+"class": "MobileHUD",
+"language": "GDScript",
+"path": "res://ui/MobileHUD.gd"
+}, {
+"base": "KinematicBody",
+"class": "NPCController",
+"language": "GDScript",
+"path": "res://main/NPCController.gd"
+}, {
+"base": "Reference",
+"class": "ObjectPool",
+"language": "GDScript",
+"path": "res://core/ObjectPool.gd"
+}, {
+"base": "Reference",
+"class": "PlatformProfile",
+"language": "GDScript",
+"path": "res://core/PlatformProfile.gd"
+}, {
+"base": "Spatial",
+"class": "IslandTerrain",
+"language": "GDScript",
+"path": "res://world/IslandTerrain.gd"
+}, {
+"base": "Reference",
+"class": "RoadGraph",
+"language": "GDScript",
+"path": "res://world/RoadGraph.gd"
+}, {
+"base": "Reference",
+"class": "RuralWorldManager",
+"language": "GDScript",
+"path": "res://world/RuralWorldManager.gd"
+}, {
+"base": "Reference",
+"class": "VehicleManager",
+"language": "GDScript",
+"path": "res://vehicles/VehicleManager.gd"
+}, {
+"base": "Reference",
+"class": "WorldLabel",
+"language": "GDScript",
+"path": "res://core/WorldLabel.gd"
+}, {
+"base": "Reference",
+"class": "WorldSeedUtil",
+"language": "GDScript",
+"path": "res://core/WorldSeedUtil.gd"
+} ]
+_global_script_class_icons={
+"ChunkManager": "",
+"CityBootstrap": "",
+"CityVehicleController": "",
+"EnvironmentManager": "",
+"GameConstants": "",
+"IntroCutsceneManager": "",
+"Job": "",
+"JobBoard": "",
+"JobDatabase": "",
+"Main": "",
+"MeshUtils": "",
+"MobileControlsManager": "",
+"MobileHUD": "",
+"NPCController": "",
+"ObjectPool": "",
+"PlatformProfile": "",
+"IslandTerrain": "",
+"RoadGraph": "",
+"RuralWorldManager": "",
+"VehicleManager": "",
+"WorldLabel": ""
+}
+
+[application]
+
+config/name="Deepan Project X (Godot 3.6.3)"
+run/main_scene="res://main/Main.tscn"
+config/features=PoolStringArray( "3.6", "GLES3" )
+
+[autoload]
+
+WorldSeed="*res://core/WorldSeed.gd"
+TextureLibrary="*res://core/TextureLibrary.gd"
+GameManager="*res://core/GameManager.gd"
+MissionManager="*res://jobs_and_missions/MissionManager.gd"
+NPCManager="*res://main/NPCManager.gd"
+InputRouter="*res://core/InputRouter.gd"
+GraphicsManager="*res://core/GraphicsManager.gd"
+SfxManager="*res://core/SfxManager.gd"
+PerformanceManager="*res://world/PerformanceManager.gd"
+
+[display]
+
+window/size/width=1280
+window/size/height=720
+window/stretch/mode="2d"
+window/stretch/aspect="expand"
+
+[input]
+
+interact={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":69,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+open_job_board={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":74,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+open_map={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":77,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+clear_waypoint={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":67,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+move_left={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":65,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+move_right={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":68,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+move_forward={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":87,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+move_back={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":83,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+sprint={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":16777237,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+jump={
+"deadzone": 0.5,
+"events": [ Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":32,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
+ ]
+}
+grab_left={
+"deadzone": 0.5,
+"events": [ Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"button_mask":0,"position":Vector2( 0, 0 ),"global_position":Vector2( 0, 0 ),"factor":1.0,"button_index":1,"canceled":false,"pressed":false,"doubleclick":false,"script":null)
+ ]
+}
+grab_right={
+"deadzone": 0.5,
+"events": [ Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"button_mask":0,"position":Vector2( 0, 0 ),"global_position":Vector2( 0, 0 ),"factor":1.0,"button_index":2,"canceled":false,"pressed":false,"doubleclick":false,"script":null)
+ ]
+}
+
+[rendering]
+
+quality/driver/fallback_to_gles2=true
+quality/filters/anisotropic_filter_level=8
+environment/default_clear_color=Color( 0.06, 0.09, 0.13, 1 )
+quality/directional_shadow/soft_shadow_filter_quality=3
